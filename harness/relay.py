@@ -25,6 +25,13 @@ def _log(rec):
         f.write(json.dumps(rec, default=str)[:20000] + "\n")
 
 
+def _root(e) -> str:
+    """The innermost error of an ExceptionGroup, readable."""
+    while isinstance(e, BaseExceptionGroup) and e.exceptions:
+        e = e.exceptions[0]
+    return f"{type(e).__name__}: {e}"[:300]
+
+
 def _g(d, *names):
     for n in names:
         if isinstance(d, dict) and d.get(n) is not None:
@@ -46,7 +53,9 @@ class Relay:
         return out
 
     async def run_forever(self):
+        delay = 2
         while True:
+            connected_at = None
             try:
                 async with AsyncExitStack() as stack:
                     http = await stack.enter_async_context(
@@ -57,11 +66,16 @@ class Relay:
                     tools = [t.name for t in (await self.session.list_tools()).tools]
                     _log({"connected": self.url, "tools": tools})
                     log.info("relay connected; tools: %s", tools)
+                    connected_at = time.time()
                     await asyncio.gather(*[self.poll(i) for i in range(POLLERS)])
             except Exception as e:
-                log.warning("relay connection lost: %r; reconnecting in 2s", e)
-                _log({"disconnect": repr(e)})
-                await asyncio.sleep(2)
+                if connected_at and time.time() - connected_at > 60:
+                    delay = 2                       # it was a healthy connection: retry fast
+                cause = _root(e)
+                log.warning("relay connection lost: %s; reconnecting in %ss", cause, delay)
+                _log({"disconnect": cause, "retry_in_s": delay})
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, 30)          # back off while the relay is down
 
     async def poll(self, i):
         while True:
