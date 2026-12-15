@@ -6,4 +6,4 @@ Friday adds agent builders routed per stage (see DESIGN.md)."""
 import os
 
 HARNESSES = ["template-builder"]
-MODELS = [os.environ.get("LLM_MODEL", "llama-3.3-70b-versatile")]
+MODELS = [os.environ.get("LLM_MODEL", "gemini-3.5-flash-lite")]

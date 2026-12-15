@@ -109,6 +109,14 @@ async def extract(text: str, order: Optional[Order], returns_90d: int, replaceme
             items.append(ReturnItem(lid, parts, bool(it.get("missing_parts"))))
     if not items and order and len(order.lines) == 1:
         items = [ReturnItem(order.lines[0].line_id)]
+    # Kits: if the model says "whole kit" but the words name only some parts, take the parts.
+    # Never refund more than the customer's words support.
+    for it in items:
+        ln = valid_lines[it.line_id]
+        if ln.kit_parts and not it.parts:
+            named = kit_parts_returned(text.lower(), ln)
+            if named:
+                it.parts = named
 
     reason = raw.get("reason") if raw.get("reason") in REASONS else "customer_choice"
     wants = raw.get("wants") if raw.get("wants") in WANTS else "unknown"

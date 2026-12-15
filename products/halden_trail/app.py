@@ -11,7 +11,9 @@ from typing import Any, Optional
 
 from harness.store import Store
 from harness.world import World, WorldError
-from .engine import Decision, KitPart, Line, Order, decide, money
+from dataclasses import asdict
+
+from .engine import Decision, KitPart, Line, MoneyMove, Order, decide, money
 from .extract import extract, regex_hints
 from .policy import Policy, POLICY_V1
 
@@ -181,7 +183,10 @@ class RefundDesk:
         if prior:
             return {"status": prior["status"], "summary": prior["summary"] + " (repeat; no new action)"}
 
-        decision = decide(facts, order, now, policy)
+        # Decide once per ticket. A retry after a partial failure replays the saved plan: deciding
+        # again would see our own refund in the order and reach a different, wrong answer.
+        decision = self.load_plan(tid) or decide(facts, order, now, policy)
+        self.save_plan(tid, decision)
         result = await self.execute(tid, order, decision, facts, now, policy)
         rec = {"status": result["status"], "summary": result["summary"], "decision": decision.outcome,
                "rules": decision.rules, "total": str(decision.total), "policy": policy.version,
@@ -189,6 +194,21 @@ class RefundDesk:
         self.store.put("decided", tid, rec)
         self.store.put("decided_sig", sig, rec)
         return result
+
+    # ------------------------------------------------------------------ saved plans
+    def save_plan(self, tid, d: Decision, replace=False):
+        if replace or self.store.get("plan", tid) is None:
+            self.store.put("plan", tid, asdict(d))
+
+    def load_plan(self, tid) -> Optional[Decision]:
+        raw = self.store.get("plan", tid)
+        if not raw:
+            return None
+        raw = dict(raw)
+        raw["moves"] = [MoneyMove(m["kind"], m["line_id"], Decimal(str(m["amount"])), m.get("note", ""))
+                        for m in raw.get("moves", [])]
+        raw["approval_amount"] = Decimal(str(raw.get("approval_amount", "0")))
+        return Decision(**raw)
 
     # ------------------------------------------------------------------ side effects
     def key(self, tid, *parts) -> str:
@@ -213,6 +233,7 @@ class RefundDesk:
             if unavailable:
                 facts.replacement_unavailable = True
                 d = decide(facts, order, now, policy)
+                self.save_plan(tid, d, replace=True)
                 return await self.execute(tid, order, d, facts, now, policy)
             await self.label(tid, order, free=True)
             await self.finish(tid, d)
