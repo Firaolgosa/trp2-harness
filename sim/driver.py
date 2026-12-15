@@ -67,7 +67,7 @@ async def main():
              "request_text": "Refund desk", "world": world, "virtual_now": NOW1}
     a1 = await door("submit_order", order)
     a2 = await door("submit_order", order)
-    check("submit_order accepted, idempotent", a1["accepted"] and a2["product_id"] == a1["product_id"], (a1, a2))
+    check("submit_order accepted, repeat gives the identical answer", a1["accepted"] and a2 == a1, (a1, a2))
     pid = a1["product_id"]
 
     for _ in range(120):

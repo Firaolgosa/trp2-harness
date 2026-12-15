@@ -45,16 +45,18 @@ class Factory:
     async def submit_order(self, args: dict) -> dict:
         oid = str(args["order_id"])
         existing = self.store.get("orders", oid)
-        if existing:
-            return {"accepted": True, "product_id": existing.get("product_id"), "message": "order already received"}
+        if existing:   # same order_id: return the first answer, word for word
+            return existing.get("reply") or clean({"accepted": True, "product_id": existing.get("product_id")})
         kind = args.get("kind", "new_product")
         product_id = args.get("product_id") or (self._product_id_for(args) if kind == "new_product" else None)
         rec = {**args, "product_id": product_id, "state": "queued", "stage": None, "note": None,
                "release": None, "received_at": time.time()}
+        reply = clean({"accepted": True, "product_id": product_id, "message": f"{kind} order accepted"})
+        rec["reply"] = reply              # stored before any await, so a concurrent repeat sees it
         self.store.put("orders", oid, rec)
         self.store.put("worlds", args.get("run_id") or oid, args.get("world", {}))
         self.tasks[oid] = asyncio.create_task(self._run_order(oid))
-        return {"accepted": True, "product_id": product_id, "message": f"{kind} order accepted"}
+        return reply
 
     async def order_status(self, args: dict) -> dict:
         rec = self.store.get("orders", str(args["order_id"]))
