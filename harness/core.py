@@ -1,0 +1,171 @@
+"""The factory: Factory contract v1 behind any transport (relay or HTTPS).
+
+describe / submit_order / order_status / deliver, plus webhooks to live apps.
+Transport code calls these methods; nothing here knows how a call arrived.
+"""
+import asyncio, json, logging, os, subprocess, sys, time
+from typing import Any, Dict, Optional
+
+from .store import Store
+from .world import World, WorldError
+from . import ledger
+from .router import Router
+
+log = logging.getLogger("factory")
+
+NAME = "trp2-harness"
+VERSION = "0.1.0"
+DELIVER_BUDGET_S = float(os.environ.get("DELIVER_BUDGET_S", "50"))   # answer well inside the 60 s default
+
+
+class Factory:
+    def __init__(self, root: str = "."):
+        self.root = os.path.abspath(root)
+        os.makedirs(os.path.join(self.root, "state"), exist_ok=True)
+        self.store = Store(os.path.join(self.root, "state", "harness.db"))
+        self.router = Router(self.store)
+        self.tasks: Dict[str, asyncio.Task] = {}
+        self.inflight: Dict[str, asyncio.Future] = {}
+        self.killed = False
+
+    # ------------------------------------------------------------------ contract
+    async def describe(self) -> dict:
+        from .builders import HARNESSES, MODELS
+        return {"contract_version": "1", "name": NAME, "version": VERSION,
+                "repo_url": os.environ.get("HARNESS_REPO_URL") or None,
+                "harnesses": HARNESSES, "models": MODELS}
+
+    async def submit_order(self, args: dict) -> dict:
+        oid = str(args["order_id"])
+        existing = self.store.get("orders", oid)
+        if existing:
+            return {"accepted": True, "product_id": existing.get("product_id"), "message": "order already received"}
+        kind = args.get("kind", "new_product")
+        product_id = args.get("product_id") or (self._product_id_for(args) if kind == "new_product" else None)
+        rec = {**args, "product_id": product_id, "state": "queued", "stage": None, "note": None,
+               "release": None, "received_at": time.time()}
+        self.store.put("orders", oid, rec)
+        self.store.put("worlds", args.get("run_id") or oid, args.get("world", {}))
+        self.tasks[oid] = asyncio.create_task(self._run_order(oid))
+        return {"accepted": True, "product_id": product_id, "message": f"{kind} order accepted"}
+
+    async def order_status(self, args: dict) -> dict:
+        rec = self.store.get("orders", str(args["order_id"]))
+        if not rec:
+            return {"state": "failed", "note": "unknown order_id"}
+        out = {"state": rec["state"]}
+        for k in ("stage", "note", "release"):
+            if rec.get(k):
+                out[k] = rec[k]
+        return out
+
+    async def deliver(self, args: dict) -> dict:
+        rid = str(args["request_id"])
+        first = self.store.get_delivery(rid)
+        if first:
+            return first
+        if rid in self.inflight:                      # a retry while the first is still running
+            try:
+                return await asyncio.wait_for(asyncio.shield(self.inflight[rid]), DELIVER_BUDGET_S)
+            except asyncio.TimeoutError:
+                return {"request_id": rid, "status": "deferred", "summary": "still in progress"}
+        if not self.store.claim_delivery(rid, args.get("product_id"), args.get("kind"), args.get("virtual_now")):
+            await asyncio.sleep(0.5)
+            return self.store.get_delivery(rid) or {"request_id": rid, "status": "deferred", "summary": "in progress"}
+
+        fut = asyncio.get_running_loop().create_future()
+        self.inflight[rid] = fut
+        task = asyncio.create_task(self._serve(rid, args))
+        try:
+            result = await asyncio.wait_for(asyncio.shield(task), DELIVER_BUDGET_S)
+        except asyncio.TimeoutError:
+            result = {"request_id": rid, "status": "deferred",
+                      "served_by_version": self.router.live_version(args.get("product_id")),
+                      "summary": "Accepted; finishing in the background."}
+            ledger.delivery_event(rid, "timeout_deferred")
+        self.store.finish_delivery(rid, result)
+        ledger.record_delivery(args, result)
+        if not fut.done():
+            fut.set_result(result)
+        self.inflight.pop(rid, None)
+        return result
+
+    async def _serve(self, rid: str, args: dict) -> dict:
+        pid = args.get("product_id")
+        app = self.router.acquire(pid)                # pins one version for the whole request
+        if app is None:
+            return {"request_id": rid, "status": "rejected", "summary": f"no live version for {pid}"}
+        t0 = time.time()
+        try:
+            for attempt in range(3):
+                try:
+                    out = await app.handle(args)
+                    break
+                except WorldError as e:
+                    log.warning("deliver %s attempt %d failed: %s", rid, attempt, e)
+                    if attempt == 2:
+                        out = {"status": "deferred", "summary": f"World error, will retry: {str(e)[:300]}"}
+                        asyncio.create_task(self._retry_later(app, args))
+                    else:
+                        await asyncio.sleep(2 * (attempt + 1))
+                except Exception as e:  # never let one ticket take the door down
+                    log.exception("deliver %s crashed", rid)
+                    out = {"status": "deferred", "summary": f"Internal error; handed for retry: {e!r}"[:2000]}
+                    asyncio.create_task(self._retry_later(app, args))
+                    break
+        finally:
+            self.router.release(pid, app)
+        return {"request_id": rid, "status": out["status"], "served_by_version": app.version,
+                "summary": out.get("summary", "")[:2000], "ms": int((time.time() - t0) * 1000)}
+
+    async def _retry_later(self, app, args, tries=5):
+        for i in range(tries):
+            await asyncio.sleep(10 * (i + 1))
+            try:
+                await app.handle(args)
+                return
+            except Exception as e:
+                log.warning("background retry %s failed: %r", args.get("request_id"), e)
+
+    async def webhook(self, product_id: Optional[str], event: dict, webhook_id: Optional[str]) -> dict:
+        if webhook_id and not self.store.first_time(f"webhook:{webhook_id}"):
+            return {"ok": True, "duplicate": True}
+        app = self.router.acquire(product_id) or self.router.any_live()
+        if app is None:
+            if webhook_id:
+                self.store.forget(f"webhook:{webhook_id}")
+            raise RuntimeError("no live app for webhook")
+        try:
+            await app.on_event(event)
+        except Exception:
+            if webhook_id:
+                self.store.forget(f"webhook:{webhook_id}")   # let the sender's retry try again
+            raise
+        finally:
+            self.router.release(product_id, app)
+        ledger.webhook_event(webhook_id, event)
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ orders
+    def _product_id_for(self, args) -> str:
+        name = (args.get("client_name") or "product").lower()
+        slug = "".join(c if c.isalnum() else "-" for c in name).strip("-")
+        return f"{slug}-{str(args['order_id'])[-6:]}"
+
+    def _set(self, oid, **kw):
+        rec = self.store.get("orders", oid)
+        rec.update(kw)
+        self.store.put("orders", oid, rec)
+        return rec
+
+    async def _run_order(self, oid: str):
+        from .pipeline import run_new_product, run_change
+        rec = self.store.get("orders", oid)
+        try:
+            if rec.get("kind") == "change":
+                await run_change(self, oid, rec)
+            else:
+                await run_new_product(self, oid, rec)
+        except Exception as e:
+            log.exception("order %s failed", oid)
+            self._set(oid, state="failed", note=f"{type(e).__name__}: {e}"[:500])

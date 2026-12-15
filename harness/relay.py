@@ -1,0 +1,125 @@
+"""Relay transport: connect out to Sim Hours, pull items, answer them. No public address needed.
+
+Loop: endpoint_inbox_next(wait_s) -> endpoint_inbox_ack(message_id) -> handle -> endpoint_reply.
+Up to 3 pollers wait at once (Sim Hours allows 4). Items not acked are re-offered after 30 s with
+the same message_id, so handling is keyed on message_id and never repeats work.
+Raw items are logged to logs/relay.jsonl so their exact shape is on record.
+"""
+import asyncio, json, logging, os, time
+from contextlib import AsyncExitStack
+
+from mcp import ClientSession
+from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
+
+from .core import Factory
+from .world import _is_err, _parse
+
+log = logging.getLogger("relay")
+POLLERS = int(os.environ.get("RELAY_POLLERS", "3"))
+
+
+def _log(rec):
+    os.makedirs("logs", exist_ok=True)
+    rec["at"] = time.time()
+    with open("logs/relay.jsonl", "a") as f:
+        f.write(json.dumps(rec, default=str)[:20000] + "\n")
+
+
+def _g(d, *names):
+    for n in names:
+        if isinstance(d, dict) and d.get(n) is not None:
+            return d[n]
+    return None
+
+
+class Relay:
+    def __init__(self, factory: Factory, url: str, key: str):
+        self.f, self.url, self.key = factory, url, key
+        self.session: ClientSession = None
+        self.done_ids = {}
+
+    async def call(self, tool, args):
+        res = await self.session.call_tool(tool, args)
+        out = _parse(res)
+        if _is_err(res):
+            raise RuntimeError(f"{tool}: {out}")
+        return out
+
+    async def run_forever(self):
+        while True:
+            try:
+                async with AsyncExitStack() as stack:
+                    http = await stack.enter_async_context(
+                        create_mcp_http_client(headers={"Authorization": f"Bearer {self.key}"}))
+                    r, w = await stack.enter_async_context(streamable_http_client(self.url, http_client=http))
+                    self.session = await stack.enter_async_context(ClientSession(r, w))
+                    await self.session.initialize()
+                    tools = [t.name for t in (await self.session.list_tools()).tools]
+                    _log({"connected": self.url, "tools": tools})
+                    log.info("relay connected; tools: %s", tools)
+                    await asyncio.gather(*[self.poll(i) for i in range(POLLERS)])
+            except Exception as e:
+                log.warning("relay connection lost: %r; reconnecting in 2s", e)
+                _log({"disconnect": repr(e)})
+                await asyncio.sleep(2)
+
+    async def poll(self, i):
+        while True:
+            item = await self.call("endpoint_inbox_next", {"wait_s": 20})
+            item = _g(item, "item", "message") or item
+            if not isinstance(item, dict) or not _g(item, "message_id", "id"):
+                continue
+            _log({"poller": i, "item": item})
+            asyncio.create_task(self.handle(item))
+
+    async def handle(self, item):
+        mid = str(_g(item, "message_id", "id"))
+        if mid in self.done_ids:                      # re-offered after we already answered
+            try:
+                await self.call("endpoint_reply", {"message_id": mid, **self.done_ids[mid]})
+            except Exception:
+                pass
+            return
+        try:
+            await self.call("endpoint_inbox_ack", {"message_id": mid})
+        except Exception as e:
+            _log({"ack_failed": mid, "err": repr(e)})
+            return
+        kind = _g(item, "kind", "type") or "call"
+        try:
+            output = await self.dispatch(kind, item)
+            reply = {"output": output}
+        except Exception as e:
+            log.exception("relay item %s failed", mid)
+            reply = {"error": f"{type(e).__name__}: {e}"[:2000]}
+        self.done_ids[mid] = reply
+        _log({"reply": mid, "kind": kind, **reply})
+        await self.call("endpoint_reply", {"message_id": mid, **reply})
+
+    async def dispatch(self, kind, item):
+        f = self.f
+        if kind in ("health", "probe"):
+            return await f.describe()
+        if kind == "webhook":
+            body = _g(item, "body", "event", "payload", "data") or {}
+            if isinstance(body, str):
+                body = json.loads(body)
+            headers = _g(item, "headers") or {}
+            wid = _g(item, "webhook_id") or headers.get("webhook-id") or (body.get("id") if isinstance(body, dict) else None)
+            pid = _g(item, "product_id")
+            return await f.webhook(pid, body, wid)
+        # tool call
+        call = _g(item, "call", "request") or item
+        tool = _g(call, "tool", "name", "tool_name", "method")
+        args = _g(call, "arguments", "args", "input", "params") or {}
+        if isinstance(args, str):
+            args = json.loads(args)
+        if tool == "describe":
+            return await f.describe()
+        if tool == "submit_order":
+            return await f.submit_order(args)
+        if tool == "order_status":
+            return await f.order_status(args)
+        if tool == "deliver":
+            return await f.deliver(args)
+        raise ValueError(f"unknown tool {tool!r}")
