@@ -87,7 +87,8 @@ class Relay:
             return
         kind = _g(item, "kind", "type") or "call"
         try:
-            output = await self.dispatch(kind, item)
+            from .core import clean
+            output = clean(await self.dispatch(kind, item))
             reply = {"output": output}
         except Exception as e:
             log.exception("relay item %s failed", mid)

@@ -18,6 +18,11 @@ VERSION = "0.1.0"
 DELIVER_BUDGET_S = float(os.environ.get("DELIVER_BUDGET_S", "50"))   # answer well inside the 60 s default
 
 
+def clean(d):
+    """Contract replies carry no null fields: an absent optional field, never null."""
+    return {k: v for k, v in d.items() if v is not None} if isinstance(d, dict) else d
+
+
 class Factory:
     def __init__(self, root: str = "."):
         self.root = os.path.abspath(root)
@@ -31,9 +36,11 @@ class Factory:
     # ------------------------------------------------------------------ contract
     async def describe(self) -> dict:
         from .builders import HARNESSES, MODELS
-        return {"contract_version": "1", "name": NAME, "version": VERSION,
-                "repo_url": os.environ.get("HARNESS_REPO_URL") or None,
-                "harnesses": HARNESSES, "models": MODELS}
+        out = {"contract_version": "1", "name": NAME, "version": VERSION,
+               "harnesses": HARNESSES, "models": MODELS}
+        if os.environ.get("HARNESS_REPO_URL"):
+            out["repo_url"] = os.environ["HARNESS_REPO_URL"]
+        return out
 
     async def submit_order(self, args: dict) -> dict:
         oid = str(args["order_id"])
@@ -79,9 +86,9 @@ class Factory:
         try:
             result = await asyncio.wait_for(asyncio.shield(task), DELIVER_BUDGET_S)
         except asyncio.TimeoutError:
-            result = {"request_id": rid, "status": "deferred",
-                      "served_by_version": self.router.live_version(args.get("product_id")),
-                      "summary": "Accepted; finishing in the background."}
+            result = clean({"request_id": rid, "status": "deferred",
+                            "served_by_version": self.router.live_version(args.get("product_id")),
+                            "summary": "Accepted; finishing in the background."})
             ledger.delivery_event(rid, "timeout_deferred")
         self.store.finish_delivery(rid, result)
         ledger.record_delivery(args, result)
@@ -115,8 +122,9 @@ class Factory:
                     break
         finally:
             self.router.release(pid, app)
+        ledger.delivery_event(rid, f"served in {int((time.time() - t0) * 1000)} ms by v{app.version}")
         return {"request_id": rid, "status": out["status"], "served_by_version": app.version,
-                "summary": out.get("summary", "")[:2000], "ms": int((time.time() - t0) * 1000)}
+                "summary": out.get("summary", "")[:2000]}
 
     async def _retry_later(self, app, args, tries=5):
         for i in range(tries):
