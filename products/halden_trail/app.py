@@ -55,30 +55,49 @@ def _unwrap(x: Any, *keys):
     return x
 
 
-def normalize_order(raw: Any) -> Optional[Order]:
+SHIP_IDS = {"SHIP", "SHIPPING", "shipping"}
+
+
+def normalize_order(raw: Any, minor: bool = False) -> Optional[Order]:
+    """Read an order in whatever shape the world sends. minor=True: integer money is in cents."""
     o = _unwrap(raw, "order")
     if not isinstance(o, dict) or not _g(o, "order_id", "id", "order_number"):
         return None
-    lines = []
-    for i, ln in enumerate(_g(o, "lines", "items", "line_items", default=[]) or []):
+    raw_lines = _g(o, "lines", "items", "line_items", default=[]) or []
+    if isinstance(raw_lines, dict):                       # {"L1": {...}, "SHIP": {...}}
+        raw_lines = [{"line_id": k, **v} if isinstance(v, dict) else {"line_id": k} for k, v in raw_lines.items()]
+
+    def amt(x, cents_hint=False):
+        v = _dec(x)
+        return v / 100 if (minor or cents_hint) else v
+
+    lines, shipping = [], amt(_g(o, "shipping_fee", "shipping", "shipping_paid", "shipping_cents"),
+                              "shipping_cents" in o)
+    for i, ln in enumerate(raw_lines):
+        if not isinstance(ln, dict):
+            continue
         cents = "price_paid_cents" in ln
-        price = _dec(_g(ln, "price_paid", "paid", "amount_paid", "price", "price_paid_cents"))
-        refunded = _dec(_g(ln, "amount_refunded", "already_refunded", "refunded", "refunded_cents"))
-        if cents:
-            price, refunded = price / 100, refunded / 100
-        parts = [KitPart(str(_g(p, "name", "part", "sku")), _dec(_g(p, "list_price", "price")))
+        lid = str(_g(ln, "line_id", "id", default=f"L{i+1}"))
+        price = amt(_g(ln, "price_paid", "paid", "amount_paid", "price", "price_paid_cents"), cents)
+        refunded = amt(_g(ln, "amount_refunded", "already_refunded", "refunded", "refunded_cents"), cents) \
+            + amt(_g(ln, "credited", "amount_credited"), cents)
+        if lid in SHIP_IDS or str(_g(ln, "sku", default="")).lower() in ("ship", "shipping"):
+            shipping = price                              # shipping is its own line in some worlds
+            continue
+        parts = [KitPart(str(_g(p, "name", "part", "sku")), amt(_g(p, "list_price", "price"), cents))
                  for p in (_g(ln, "kit_parts", "parts", "components", default=[]) or []) if isinstance(p, dict)]
-        lines.append(Line(str(_g(ln, "line_id", "id", "sku", default=f"L{i+1}")),
-                          str(_g(ln, "name", "title", "product", "description", default="item")),
+        lines.append(Line(lid, str(_g(ln, "name", "title", "product", "description", "sku", default="item")),
                           money(price), bool(_g(ln, "final_sale", "is_final_sale", default=False)),
                           money(refunded), parts))
+    cust = _g(o, "customer", "customer_id", default="")
     return Order(str(_g(o, "order_id", "id", "order_number")),
                  str(_g(o, "customer_email", "email", default="")).lower(),
                  _date(_g(o, "delivered_at", "delivery_date", "delivered_on", "delivered")) or date.today(),
                  lines,
-                 shipping_fee=money(_dec(_g(o, "shipping_fee", "shipping", "shipping_paid"))),
+                 shipping_fee=money(shipping),
                  gift=bool(_g(o, "gift", "is_gift", "gift_order", default=False)),
-                 open_dispute=bool(_g(o, "open_dispute", "dispute_open", "has_open_dispute", "dispute", default=False)))
+                 open_dispute=bool(_g(o, "open_dispute", "dispute_open", "has_open_dispute", "dispute", default=False)),
+                 customer_id=str(cust) if not isinstance(cust, dict) else str(_g(cust, "id", default="")))
 
 
 class RefundDesk:
@@ -104,6 +123,21 @@ class RefundDesk:
         return self.policy
 
     # ------------------------------------------------------------------ deliveries
+    @property
+    def minor(self) -> bool:
+        """True when this world counts money in cents (integer amounts)."""
+        sch = (self.world.schemas or {}).get(self.world.resolve("payments_refund") or "", {})
+        a = sch.get("properties", {}).get("amount", {})
+        return a.get("type") == "integer" or "minor" in str(a.get("description", "")).lower()
+
+    def out(self, x):
+        """An amount as this world wants it."""
+        d = Decimal(str(x))
+        return int((d * 100).quantize(Decimal("1"))) if self.minor else float(d)
+
+    def norm(self, raw):
+        return normalize_order(raw, self.minor)
+
     async def handle(self, d: dict) -> dict:
         kind = d.get("kind", "")
         if kind.startswith("schedule."):
@@ -116,9 +150,16 @@ class RefundDesk:
         tid = str(_g(ticket, "ticket_id", "id", default="") or _g(payload, "ticket_id", default=""))
         if tid and not _g(ticket, "body", "text", "message", "description"):
             try:
-                ticket = _unwrap(await self.world.call("helpdesk_get_ticket", ticket_id=tid), "ticket")
+                ticket = await self.world.call("helpdesk_get_ticket", ticket_id=tid)
             except WorldError as e:
                 log.warning("get_ticket failed: %s", e)
+        merged = _g(ticket, "merged_into") if isinstance(ticket, dict) else None
+        if isinstance(ticket, dict) and isinstance(ticket.get("ticket"), dict):
+            ticket = ticket["ticket"]
+        if merged:
+            return {"status": "handled", "summary": f"Ticket {tid} was merged into {merged}; handled there."}
+        if _g(payload, "order_id") and not _g(ticket, "order_id"):
+            ticket = {**ticket, "order_id": payload["order_id"]}
         text = "\n".join(str(_g(ticket, k, default="")) for k in ("subject", "body", "text", "message", "description")).strip()
         email = str(_g(ticket, "customer_email", "email", "from", "requester_email", default="")).lower()
         created = str(_g(ticket, "created_at", "opened_at", default=d.get("virtual_now", "")))
@@ -133,26 +174,26 @@ class RefundDesk:
         number = _g(ticket, "order_id", "order_number") or hints["order_number"]
         if number:
             try:
-                o = normalize_order(await self.world.call("payments_get_order", order_id=str(number)))
+                o = self.norm(await self.world.call("payments_get_order", order_id=str(number)))
                 if o:
                     return o
             except WorldError:
                 pass
         for em in filter(None, {email, (hints["email"] or "").lower()}):
             try:
-                res = await self.world.call("payments_find_orders", email=em)
+                res = await self.world.call("payments_find_orders", optional=True, email=em, query=em)
             except WorldError:
                 continue
-            found = _unwrap(res, "orders", "results") or []
+            found = (_unwrap(res, "orders", "results") or []) if res is not None else []
             if isinstance(found, dict):
                 found = [found]
             orders = []
             for f in found:
                 oid = _g(f, "order_id", "id") if isinstance(f, dict) else f
-                o = normalize_order(f) if isinstance(f, dict) and _g(f, "lines", "items") else None
+                o = self.norm(f) if isinstance(f, dict) and _g(f, "lines", "items") else None
                 if not o and oid:
                     try:
-                        o = normalize_order(await self.world.call("payments_get_order", order_id=str(oid)))
+                        o = self.norm(await self.world.call("payments_get_order", order_id=str(oid)))
                     except WorldError:
                         o = None
                 if o and o.customer_email == em:
@@ -169,9 +210,11 @@ class RefundDesk:
         returns_90d = 0
         if order:
             try:
-                r = await self.world.call("helpdesk_customer_returns", email=order.customer_email or email, days=90)
-                lst = _unwrap(r, "returns", "results")
-                returns_90d = len(lst) if isinstance(lst, list) else int(_g(r, "count", "total", default=0) or 0)
+                r = await self.world.call("helpdesk_customer_returns", optional=True, customer=order.customer_id or order.customer_email or email,
+                                         email=order.customer_email or email, days=90)
+                if r is not None:
+                    lst = _unwrap(r, "returns", "results")
+                    returns_90d = len(lst) if isinstance(lst, list) else int(_g(r, "count", "total", default=0) or 0)
             except (WorldError, ValueError, TypeError):
                 pass
         policy = self.policy_for(created)
@@ -217,8 +260,10 @@ class RefundDesk:
     async def execute(self, tid, order: Optional[Order], d: Decision, facts, now, policy) -> dict:
         if d.outcome == "replacement":
             unavailable = False
+            if not self.world.has("payments_replacement"):
+                unavailable = True          # this world can't send replacements: refund instead (R3)
             for m in d.moves:
-                if m.kind == "replacement":
+                if m.kind == "replacement" and not unavailable:
                     try:
                         r = await self.world.call("payments_replacement", order_id=order.order_id, line_id=m.line_id,
                                                   idempotency_key=self.key(tid, "replacement", m.line_id))
@@ -235,22 +280,23 @@ class RefundDesk:
                 d = decide(facts, order, now, policy)
                 self.save_plan(tid, d, replace=True)
                 return await self.execute(tid, order, d, facts, now, policy)
-            await self.label(tid, order, free=True)
+            await self.label(tid, order, free=True, line_id=next((m.line_id for m in d.moves if m.line_id), None))
             await self.finish(tid, d)
             return {"status": "handled", "summary": self.summary(d)}
 
         if d.needs_approval:
-            plan = {"ticket_id": tid, "order_id": order.order_id, "email": order.customer_email,
+            plan = {"ticket_id": tid, "order_id": order.order_id, "email": order.customer_email, "customer": order.customer_id,
                     "moves": [{"kind": m.kind, "line_id": m.line_id, "amount": str(m.amount), "note": m.note} for m in d.moves],
                     "reply": d.reply, "rules": d.rules, "note": d.note, "outcome": d.outcome,
                     "amount": str(d.approval_amount), "version": self.version}
             r = await self.world.call(
-                "teamchat_request_approval", channel=policy.approval_channel, amount=float(d.approval_amount),
+                "teamchat_request_approval", channel=policy.approval_channel, amount=self.out(d.approval_amount),
+                reason=f"{d.note} Rules: {', '.join(d.rules)}."[:2000],
                 subject=f"Ticket {tid}: {d.outcome} ${d.approval_amount}", ticket_id=tid, order_id=order.order_id,
                 summary=f"{d.note} Rules: {', '.join(d.rules)}.", idempotency_key=self.key(tid, "approval"))
             aid = str(_g(r, "approval_id", "id", default=r if isinstance(r, str) else ""))
             self.store.put("approvals", aid, plan)
-            await self.world.call("helpdesk_note", ticket_id=tid, body=f"{d.note} Approval id {aid}. [v{self.version}]",
+            await self.world.call("helpdesk_note", optional=True, ticket_id=tid, body=f"{d.note} Approval id {aid}. [v{self.version}]",
                                   idempotency_key=self.key(tid, "note", "approval"))
             early = self.store.get("approval_events", aid)
             if early:  # the decision arrived before we stored the plan
@@ -258,11 +304,11 @@ class RefundDesk:
             return {"status": "deferred", "summary": self.summary(d) + f" Awaiting approval {aid}."}
 
         await self.apply_moves(tid, order.order_id if order else None, order.customer_email if order else None,
-                               d.moves, d)
+                               d.moves, d, customer=order.customer_id if order else "")
         await self.finish(tid, d)
         return {"status": "handled", "summary": self.summary(d)}
 
-    async def apply_moves(self, tid, order_id, email, moves, d=None):
+    async def apply_moves(self, tid, order_id, email, moves, d=None, customer=""):
         schema = (self.world.schemas or {}).get("payments_refund", {}).get("properties", {})
         ship_field = next((k for k in schema if "shipping" in k), None)
         ship = sum((Decimal(str(m.amount if hasattr(m, "amount") else m["amount"])) for m in moves
@@ -274,32 +320,37 @@ class RefundDesk:
             lid = m.line_id if hasattr(m, "line_id") else m["line_id"]
             amt = Decimal(str(m.amount if hasattr(m, "amount") else m["amount"]))
             if kind == "refund" and lid:
-                extra = {ship_field: float(ship)} if (ship_field and ship and first_refund) else {}
-                await self.world.call("payments_refund", order_id=order_id, line_id=lid, amount=float(amt),
+                extra = {ship_field: self.out(ship)} if (ship_field and ship and first_refund) else {}
+                await self.world.call("payments_refund", order_id=order_id, line_id=lid, amount=self.out(amt),
                                       reason="returns policy", idempotency_key=self.key(tid, "refund", lid), **extra)
                 first_refund = False
             elif kind == "refund" and not lid and amt > 0 and not ship_field:
                 try:
-                    await self.world.call("payments_refund", order_id=order_id, amount=float(amt),
+                    await self.world.call("payments_refund", order_id=order_id, line_id="SHIP", amount=self.out(amt),
                                           reason="original shipping fee (R5)", idempotency_key=self.key(tid, "refund", "shipping"))
                 except WorldError as e:
-                    await self.world.call("helpdesk_note", ticket_id=tid, body=f"Shipping refund ${amt} failed: {e.payload}",
+                    await self.world.call("helpdesk_note", optional=True, ticket_id=tid, body=f"Shipping refund ${amt} failed: {e.payload}",
                                           idempotency_key=self.key(tid, "note", "shipfail"))
             elif kind == "credit":
-                await self.world.call("payments_credit", order_id=order_id, email=email, line_id=lid, amount=float(amt),
+                await self.world.call("payments_credit", order_id=order_id, email=email, customer=customer or email,
+                                      line_id=lid, amount=self.out(amt),
                                       reason="returns policy", idempotency_key=self.key(tid, "credit", lid))
             elif kind == "exchange":
                 await self.world.call("payments_exchange", order_id=order_id, line_id=lid,
                                       idempotency_key=self.key(tid, "exchange", lid))
             elif kind == "label":
-                await self.label(tid, None, free=True, order_id=order_id)
+                first = next(((x.line_id if hasattr(x, "line_id") else x["line_id"]) for x in moves
+                              if (x.line_id if hasattr(x, "line_id") else x["line_id"])), None)
+                await self.label(tid, None, free=True, order_id=order_id, line_id=lid or first)
 
-    async def label(self, tid, order, free: bool, order_id=None):
-        await self.world.call("payments_label", order_id=order_id or order.order_id, free=free,
-                              idempotency_key=self.key(tid, "label"))
+    async def label(self, tid, order, free: bool, order_id=None, line_id=None):
+        if line_id is None and order and order.lines:
+            line_id = order.lines[0].line_id
+        await self.world.call("payments_label", optional=True, order_id=order_id or order.order_id, free=free,
+                              line_id=line_id, idempotency_key=self.key(tid, "label"))
 
     async def finish(self, tid, d: Decision):
-        await self.world.call("helpdesk_note", ticket_id=tid, body=f"{d.note} [policy v{d.policy_version}, app v{self.version}]",
+        await self.world.call("helpdesk_note", optional=True, ticket_id=tid, body=f"{d.note} [policy v{d.policy_version}, app v{self.version}]",
                               idempotency_key=self.key(tid, "note", d.outcome))
         if d.reply:
             await self.world.call("helpdesk_reply", ticket_id=tid, body=d.reply,
@@ -327,14 +378,14 @@ class RefundDesk:
             tid, oid = plan["ticket_id"], plan["order_id"]
             try:
                 if str(_g(data, "decision", "status", default="")).lower() == "approved":
-                    await self.apply_moves(tid, oid, plan["email"], plan["moves"])
+                    await self.apply_moves(tid, oid, plan["email"], plan["moves"], customer=plan.get("customer", ""))
                     await self.world.call("helpdesk_reply", ticket_id=tid, body=plan["reply"],
                                           idempotency_key=self.key(tid, "reply", plan["outcome"]))
                     await self.world.call("helpdesk_set_status", ticket_id=tid, status="solved",
                                           idempotency_key=self.key(tid, "status", "solved"))
                     self.store.put("approvals_done", aid, {"decision": "approved"})
                 else:
-                    await self.world.call("helpdesk_note", ticket_id=tid,
+                    await self.world.call("helpdesk_note", optional=True, ticket_id=tid,
                                           body=f"Approval {aid} rejected by {_g(data, 'by', default='approver')}; no money moved. Handed to a person.",
                                           idempotency_key=self.key(tid, "note", "rejected"))
                     await self.world.call("helpdesk_set_status", ticket_id=tid, status="with_person",

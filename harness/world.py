@@ -49,10 +49,50 @@ def _parse(result) -> Any:
         return joined
 
 
+# Each scenario names its tools its own way. Our name -> names a world may use instead.
+TOOL_ALIASES = {
+    "payments_get_order": ["payments_get", "orders_get", "payments_order", "order_get"],
+    "payments_find_orders": ["payments_search", "payments_find", "orders_search", "orders_find"],
+    "payments_credit": ["payments_issue_credit", "payments_store_credit", "credit_issue"],
+    "payments_refund": ["payments_issue_refund", "refund_issue"],
+    "payments_exchange": ["payments_issue_exchange", "orders_exchange"],
+    "payments_replacement": ["payments_replace", "payments_issue_replacement", "orders_replacement"],
+    "payments_label": ["payments_return_label", "shipping_label", "labels_create"],
+    "helpdesk_get_ticket": ["helpdesk_ticket", "helpdesk_get"],
+    "helpdesk_note": ["helpdesk_internal_note", "helpdesk_add_note", "helpdesk_comment"],
+    "helpdesk_customer_returns": ["helpdesk_returns", "helpdesk_customer_history", "payments_customer_returns"],
+    "teamchat_request_approval": ["teamchat_approval", "approvals_request"],
+}
+
+
 class WorldError(Exception):
     def __init__(self, tool, payload):
         super().__init__(f"{tool}: {payload}")
         self.tool, self.payload = tool, payload
+
+    @property
+    def code(self) -> str:
+        p = self.payload
+        if not isinstance(p, dict):
+            return ""
+        if isinstance(p.get("error"), dict):
+            p = p["error"]
+        return str(p.get("code") or "")
+
+
+class RunEnded(WorldError):
+    """The world says the run is over. Nothing more can or should be done."""
+
+
+def unwrap(out):
+    """Sim Hours wraps replies: {ok, data, error, grade}; services add {status, replayed, response}."""
+    if isinstance(out, dict) and "ok" in out and ("data" in out or "error" in out):
+        if out.get("ok") is False:
+            return False, out.get("error") or out
+        out = out.get("data")
+    if isinstance(out, dict) and "response" in out and "status" in out:
+        out = out["response"]
+    return True, out
 
 
 class World:
@@ -98,8 +138,26 @@ class World:
                 log.debug("dropping arg %s for %s (schema has %s)", k, tool, list(props))
         return out
 
-    async def call(self, tool: str, attempts: int = 6, **args) -> Any:
+    def resolve(self, tool: str) -> Optional[str]:
+        """The world's own name for a tool we want, or None if it has nothing like it."""
+        names = self.schemas or {}
+        for cand in [tool] + TOOL_ALIASES.get(tool, []):
+            if cand in names:
+                return cand
+        return None
+
+    def has(self, tool: str) -> bool:
+        return self.resolve(tool) is not None
+
+    async def call(self, tool: str, attempts: int = 6, optional: bool = False, **args) -> Any:
         await self.list_tools()
+        real = self.resolve(tool)
+        if real is None:
+            self._log({"tool": tool, "ok": False, "skipped": "world has no such tool", "optional": optional})
+            if optional:
+                return None
+            raise WorldError(tool, {"code": "unknown_tool", "message": f"world has no {tool}"})
+        tool = real
         mapped = self.map_args(tool, args)
         delay = 0.5
         for i in range(attempts):
@@ -110,10 +168,14 @@ class World:
                         async with ClientSession(r, w) as s:
                             await s.initialize()
                             res = await s.call_tool(tool, mapped)
-                out = _parse(res)
-                self._log({"tool": tool, "args": mapped, "ok": not _is_err(res), "out": out,
+                raw = _parse(res)
+                ok, out = unwrap(raw)
+                ok = ok and not _is_err(res)
+                self._log({"tool": tool, "args": mapped, "ok": ok, "out": raw,
                            "ms": int((time.time() - t0) * 1000), "attempt": i})
-                if _is_err(res):
+                if not ok:
+                    if "run_ended" in str(out):
+                        raise RunEnded(tool, out)
                     if any(m in str(out).lower() for m in RETRYABLE) and i < attempts - 1:
                         await asyncio.sleep(delay); delay = min(delay * 2, 8); continue
                     raise WorldError(tool, out)
