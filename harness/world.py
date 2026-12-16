@@ -91,6 +91,10 @@ def unwrap(out):
             return False, out.get("error") or out
         out = out.get("data")
     if isinstance(out, dict) and "response" in out and "status" in out:
+        st = str(out.get("status") or "").lower()
+        if st and st not in ("ok", "success", "done"):
+            # the service itself failed: {"status": "unavailable", "response": {"error": "service_unavailable"}}
+            return False, {"status": st, **(out["response"] if isinstance(out["response"], dict) else {"detail": out["response"]})}
         out = out["response"]
     return True, out
 

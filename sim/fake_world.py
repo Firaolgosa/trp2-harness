@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from mcp.server.mcpserver import MCPServer
 
-S = {"refunds": [], "credits": [], "exchanges": [], "replacements": [], "labels": [], "replies": {},
+S = {"inner_503": 2, "refunds": [], "credits": [], "exchanges": [], "replacements": [], "labels": [], "replies": {},
      "notes": {}, "status": {}, "approvals": {}, "posts": [], "idem": {}, "fail_next": 0, "built": None,
      "change_live": None, "questions": []}
 ids = itertools.count(1)
@@ -69,6 +69,13 @@ mcp = MCPServer(name="fake-world")
 SERVICE_TOOLS = set()
 
 
+class ServiceError(Exception):
+    """A failure the service reports inside an ok reply, as Sim Hours does."""
+    def __init__(self, status, error):
+        super().__init__(error)
+        self.status, self.error = status, error
+
+
 def env(fn):
     """Reply the way Sim Hours does: {ok, data: {status, replayed, response}, error, grade}."""
     import functools, inspect
@@ -77,6 +84,9 @@ def env(fn):
     def wrapper(*a, **k):
         try:
             out = fn(*a, **k)
+        except ServiceError as e:
+            return {"ok": True, "data": {"status": e.status, "replayed": False, "response": {"error": e.error}},
+                    "error": None, "grade": None}
         except Exception as e:
             msg = str(e)
             code = "unavailable" if "503" in msg else "not_found" if "not found" in msg else "error"
@@ -146,7 +156,8 @@ def practice_reset() -> dict:
 def helpdesk_get_ticket(ticket_id: str) -> dict:
     maybe_fail()
     t = TICKETS[ticket_id]
-    real = {"id": t["ticket_id"], "customer": t["customer_email"], "kind": "message", "channel": "email",
+    real = {"id": t["ticket_id"], "customer": "c-" + t["customer_email"].split("@")[0], "email": t["customer_email"],
+            "kind": "message", "channel": "email",
             "text": t["body"], "created_at": t["created_at"]}
     return {"merged_into": "", "replies": len(S["replies"].get(ticket_id, [])), "text": t["body"], "ticket": real}
 
@@ -155,6 +166,9 @@ def helpdesk_get_ticket(ticket_id: str) -> dict:
 @env
 def helpdesk_reply(ticket_id: str, text: str, idempotency_key: str) -> dict:
     maybe_fail()
+    if S.get("inner_503", 0) > 0:
+        S["inner_503"] -= 1
+        raise ServiceError("unavailable", "service_unavailable")
     return idem(idempotency_key, lambda: S["replies"].setdefault(ticket_id, []).append(text) or {"ok": True})
 
 
@@ -252,6 +266,8 @@ def payments_label(order_id: str, line_id: str, free: bool, idempotency_key: str
 def teamchat_request_approval(channel: str, subject: str, amount: int, reason: str, idempotency_key: str) -> dict:
     if not isinstance(amount, int):
         raise ValueError("invalid_args: amount must be integer minor units")
+    if channel != "refund-approvals":
+        raise ServiceError("error", "channel_unknown")
     def do():
         aid = f"ap_{next(ids)}"
         S["approvals"][aid] = {"amount": amount / 100, "channel": channel, "summary": reason, "subject": subject}

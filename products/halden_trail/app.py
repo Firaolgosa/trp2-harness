@@ -5,7 +5,7 @@ All side effects carry idempotency keys derived from the ticket and line (never 
 so a re-sent request, a retried call, a duplicate approval or a second version can't repeat them.
 """
 import asyncio, hashlib, json, logging
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Optional
 
@@ -45,6 +45,14 @@ def _date(x) -> Optional[date]:
         return datetime.fromisoformat(s).date()
     except ValueError:
         return date.fromisoformat(s[:10])
+
+
+def _ts(x) -> datetime:
+    try:
+        t = datetime.fromisoformat(str(x).replace("Z", "+00:00"))
+        return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return datetime.min.replace(tzinfo=timezone.utc)
 
 
 def _unwrap(x: Any, *keys):
@@ -106,6 +114,7 @@ class RefundDesk:
     def __init__(self, version: str, world: World, store: Store, policy: Policy = POLICY_V1,
                  prior_policy: Optional[Policy] = None, effective_from: Optional[str] = None):
         self.version, self.world, self.store, self.policy = version, world, store, policy
+        self.ticket_customer = {}
         self.prior_policy, self.effective_from = prior_policy, effective_from
         self.order_locks: dict = {}
 
@@ -116,9 +125,10 @@ class RefundDesk:
         except Exception:
             return False
 
-    def policy_for(self, ticket_created: Optional[str]) -> Policy:
-        """Tickets opened before the change keep the old policy even if served by the new version."""
-        if self.prior_policy and self.effective_from and ticket_created and ticket_created < self.effective_from:
+    def policy_for(self, handled_at: Optional[str]) -> Policy:
+        """The policy in force when the ticket is handled. The change order says the new policy
+        "starts now", so it applies to every ticket handled from then on, whenever it was opened."""
+        if self.prior_policy and self.effective_from and handled_at and _ts(handled_at) < _ts(self.effective_from):
             return self.prior_policy
         return self.policy
 
@@ -158,11 +168,14 @@ class RefundDesk:
             ticket = ticket["ticket"]
         if merged:
             return {"status": "handled", "summary": f"Ticket {tid} was merged into {merged}; handled there."}
+        cust = _g(ticket, "customer", "customer_id")
+        if cust and not isinstance(cust, dict):
+            self.ticket_customer[tid] = str(cust)
         if _g(payload, "order_id") and not _g(ticket, "order_id"):
             ticket = {**ticket, "order_id": payload["order_id"]}
         text = "\n".join(str(_g(ticket, k, default="")) for k in ("subject", "body", "text", "message", "description")).strip()
         email = str(_g(ticket, "customer_email", "email", "from", "requester_email", default="")).lower()
-        created = str(_g(ticket, "created_at", "opened_at", default=d.get("virtual_now", "")))
+        created = str(d.get("virtual_now") or _g(ticket, "created_at", "opened_at", default=""))
 
         order = await self.find_order(ticket, text, email)
         lock = self.order_locks.setdefault(order.order_id if order else tid, asyncio.Lock())
@@ -285,16 +298,15 @@ class RefundDesk:
             return {"status": "handled", "summary": self.summary(d)}
 
         if d.needs_approval:
-            plan = {"ticket_id": tid, "order_id": order.order_id, "email": order.customer_email, "customer": order.customer_id,
+            plan = {"ticket_id": tid, "order_id": order.order_id, "email": order.customer_email,
+                    "customer": self.ticket_customer.get(tid) or order.customer_id,
                     "moves": [{"kind": m.kind, "line_id": m.line_id, "amount": str(m.amount), "note": m.note} for m in d.moves],
                     "reply": d.reply, "rules": d.rules, "note": d.note, "outcome": d.outcome,
                     "amount": str(d.approval_amount), "version": self.version}
-            r = await self.world.call(
-                "teamchat_request_approval", channel=policy.approval_channel, amount=self.out(d.approval_amount),
-                reason=f"{d.note} Rules: {', '.join(d.rules)}."[:2000],
-                subject=f"Ticket {tid}: {d.outcome} ${d.approval_amount}", ticket_id=tid, order_id=order.order_id,
-                summary=f"{d.note} Rules: {', '.join(d.rules)}.", idempotency_key=self.key(tid, "approval"))
+            r = await self.request_approval(tid, d, policy, order)
             aid = str(_g(r, "approval_id", "id", default=r if isinstance(r, str) else ""))
+            if not aid:
+                raise WorldError("teamchat_request_approval", {"code": "no_approval_id", "reply": r})
             self.store.put("approvals", aid, plan)
             await self.world.call("helpdesk_note", optional=True, ticket_id=tid, body=f"{d.note} Approval id {aid}. [v{self.version}]",
                                   idempotency_key=self.key(tid, "note", "approval"))
@@ -304,9 +316,29 @@ class RefundDesk:
             return {"status": "deferred", "summary": self.summary(d) + f" Awaiting approval {aid}."}
 
         await self.apply_moves(tid, order.order_id if order else None, order.customer_email if order else None,
-                               d.moves, d, customer=order.customer_id if order else "")
+                               d.moves, d, customer=self.ticket_customer.get(tid) or (order.customer_id if order else ""))
         await self.finish(tid, d)
         return {"status": "handled", "summary": self.summary(d)}
+
+    async def request_approval(self, tid, d: Decision, policy: Policy, order: Order):
+        """Ask for approval. Worlds spell the channel differently (#refund-approvals / refund-approvals)."""
+        name = policy.approval_channel
+        last = None
+        for ch in dict.fromkeys([self.store.get("channel", "approvals") or name, name, name.lstrip("#"), "#" + name.lstrip("#")]):
+            try:
+                r = await self.world.call(
+                    "teamchat_request_approval", channel=ch, amount=self.out(d.approval_amount),
+                    reason=f"{d.note} Rules: {', '.join(d.rules)}."[:2000],
+                    subject=f"Ticket {tid}: {d.outcome} ${d.approval_amount}"[:200], ticket_id=tid,
+                    order_id=order.order_id, summary=f"{d.note} Rules: {', '.join(d.rules)}.",
+                    idempotency_key=self.key(tid, "approval"))
+                self.store.put("channel", "approvals", ch)
+                return r
+            except WorldError as e:
+                last = e
+                if "channel" not in str(e.payload).lower():
+                    raise
+        raise last
 
     async def apply_moves(self, tid, order_id, email, moves, d=None, customer=""):
         schema = (self.world.schemas or {}).get("payments_refund", {}).get("properties", {})
