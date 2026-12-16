@@ -78,3 +78,38 @@ class Store:
 
     def items(self, ns):
         return [(k, json.loads(v)) for k, v in self.db.execute("select key, value from kv where ns=? order by at", (ns,))]
+
+
+class ScopedStore:
+    """One product's view of the store: its keys never meet another product's (ticket ids repeat across runs)."""
+
+    def __init__(self, base: "Store", scope: str):
+        self.base, self.scope = base, scope
+
+    def _k(self, key):
+        return f"{self.scope}|{key}"
+
+    def put(self, ns, key, value):
+        return self.base.put(ns, self._k(key), value)
+
+    def get(self, ns, key, default=None):
+        return self.base.get(ns, self._k(key), default)
+
+    def items(self, ns):
+        pre = self._k("")
+        return [(k[len(pre):], v) for k, v in self.base.items(ns) if str(k).startswith(pre)]
+
+    def first_time(self, key):
+        return self.base.first_time(self._k(key))
+
+    def forget(self, key):
+        return self.base.forget(self._k(key))
+
+    def effect(self, key):
+        return self.base.effect(self._k(key))
+
+    def record_effect(self, key, result):
+        return self.base.record_effect(self._k(key), result)
+
+    def __getattr__(self, name):
+        return getattr(self.base, name)

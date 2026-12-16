@@ -15,7 +15,7 @@ from .core import Factory
 from .world import _is_err, _parse
 
 log = logging.getLogger("relay")
-POLLERS = int(os.environ.get("RELAY_POLLERS", "3"))
+POLLERS = int(os.environ.get("RELAY_POLLERS", "2"))   # Sim Hours allows 4; leave room for stale polls
 
 
 def _log(rec):
@@ -39,17 +39,23 @@ def _g(d, *names):
     return None
 
 
+class RelayToolError(RuntimeError):
+    """Sim Hours answered the call with an error. The connection itself is fine."""
+
+
 class Relay:
     def __init__(self, factory: Factory, url: str, key: str):
         self.f, self.url, self.key = factory, url, key
         self.session: ClientSession = None
+        self.connected = asyncio.Event()
         self.done_ids = {}
+        self.handlers = set()
 
     async def call(self, tool, args):
         res = await self.session.call_tool(tool, args)
         out = _parse(res)
-        if _is_err(res):
-            raise RuntimeError(f"{tool}: {out}")
+        if _is_err(res) or (isinstance(out, dict) and isinstance(out.get("error"), dict)):
+            raise RelayToolError(f"{tool}: {out}")
         return out
 
     async def run_forever(self):
@@ -61,13 +67,18 @@ class Relay:
                     http = await stack.enter_async_context(
                         create_mcp_http_client(headers={"Authorization": f"Bearer {self.key}"}))
                     r, w = await stack.enter_async_context(streamable_http_client(self.url, http_client=http))
-                    self.session = await stack.enter_async_context(ClientSession(r, w))
-                    await self.session.initialize()
+                    session = await stack.enter_async_context(ClientSession(r, w))
+                    await session.initialize()
+                    self.session = session
                     tools = [t.name for t in (await self.session.list_tools()).tools]
                     _log({"connected": self.url, "tools": tools})
                     log.info("relay connected; tools: %s", tools)
                     connected_at = time.time()
-                    await asyncio.gather(*[self.poll(i) for i in range(POLLERS)])
+                    self.connected.set()
+                    try:
+                        await asyncio.gather(*[self.poll(i) for i in range(POLLERS)])
+                    finally:
+                        self.connected.clear()
             except Exception as e:
                 if connected_at and time.time() - connected_at > 60:
                     delay = 2                       # it was a healthy connection: retry fast
@@ -78,21 +89,50 @@ class Relay:
                 delay = min(delay * 2, 30)          # back off while the relay is down
 
     async def poll(self, i):
+        await asyncio.sleep(i * 0.5)
         while True:
-            item = await self.call("endpoint_inbox_next", {"wait_s": 20})
+            try:
+                item = await self.call("endpoint_inbox_next", {"wait_s": 20})
+            except RelayToolError as e:
+                # e.g. relay_too_many_polls after a reconnect, while old polls expire.
+                # Only this poller waits; the connection and in-flight replies carry on.
+                _log({"poller": i, "poll_refused": str(e)[:300]})
+                await asyncio.sleep(5 if "too_many_polls" in str(e) else 2)
+                continue
             item = _g(item, "item", "message") or item
             if not isinstance(item, dict) or not _g(item, "message_id", "id"):
                 continue
             _log({"poller": i, "item": item})
-            asyncio.create_task(self.handle(item))
+            t = asyncio.create_task(self.handle(item))
+            self.handlers.add(t)
+            t.add_done_callback(self._handler_done)
+
+    def _handler_done(self, t):
+        self.handlers.discard(t)
+        if not t.cancelled() and t.exception():
+            log.error("relay handler failed: %s", _root(t.exception()))
+
+    async def send_reply(self, mid, reply):
+        """Deliver a reply, riding out a reconnect: up to ~60 s, on whichever session is live."""
+        for attempt in range(12):
+            try:
+                await asyncio.wait_for(self.connected.wait(), 30)
+                await self.call("endpoint_reply", {"message_id": mid, **reply})
+                if attempt:
+                    _log({"reply_resent": mid, "attempt": attempt})
+                return
+            except RelayToolError as e:
+                _log({"reply_refused": mid, "err": str(e)[:300]})   # e.g. past its deadline: stop
+                return
+            except Exception as e:
+                _log({"reply_retry": mid, "attempt": attempt, "err": _root(e)})
+                await asyncio.sleep(min(2 ** attempt, 5))
+        log.error("relay reply %s could not be delivered", mid)
 
     async def handle(self, item):
         mid = str(_g(item, "message_id", "id"))
         if mid in self.done_ids:                      # re-offered after we already answered
-            try:
-                await self.call("endpoint_reply", {"message_id": mid, **self.done_ids[mid]})
-            except Exception:
-                pass
+            await self.send_reply(mid, self.done_ids[mid])
             return
         try:
             await self.call("endpoint_inbox_ack", {"message_id": mid})
@@ -109,7 +149,7 @@ class Relay:
             reply = {"error": f"{type(e).__name__}: {e}"[:2000]}
         self.done_ids[mid] = reply
         _log({"reply": mid, "kind": kind, **reply})
-        await self.call("endpoint_reply", {"message_id": mid, **reply})
+        await self.send_reply(mid, reply)
 
     async def dispatch(self, kind, item):
         f = self.f
@@ -129,6 +169,8 @@ class Relay:
         args = _g(call, "arguments", "args", "input", "params") or {}
         if isinstance(args, str):
             args = json.loads(args)
+        if isinstance(args, dict) and item.get("run_id") and "run_id" not in args:
+            args = {**args, "_run": item["run_id"]}      # ids repeat across runs; the run tells them apart
         if tool == "describe":
             return await f.describe()
         if tool == "submit_order":
