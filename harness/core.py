@@ -7,7 +7,7 @@ import asyncio, json, logging, os, subprocess, sys, time
 from typing import Any, Dict, Optional
 
 from .store import Store
-from .world import World, WorldError
+from .world import RunEnded, World, WorldError
 from . import ledger
 from .router import Router
 
@@ -42,9 +42,20 @@ class Factory:
             out["repo_url"] = os.environ["HARNESS_REPO_URL"]
         return out
 
+    @staticmethod
+    def _run_of(args) -> str:
+        return str(args.get("run_id") or args.get("_run") or "")
+
+    def _order_key(self, args) -> str:
+        oid, run = str(args["order_id"]), self._run_of(args)
+        if run:
+            return f"{run}:{oid}"
+        return self.store.get("orders_latest", oid) or oid
+
     async def submit_order(self, args: dict) -> dict:
         oid = str(args["order_id"])
-        existing = self.store.get("orders", oid)
+        key = self._order_key(args)
+        existing = self.store.get("orders", key)
         if existing:   # same order_id: return the first answer, word for word
             return existing.get("reply") or clean({"accepted": True, "product_id": existing.get("product_id")})
         kind = args.get("kind", "new_product")
@@ -53,13 +64,14 @@ class Factory:
                "release": None, "received_at": time.time()}
         reply = clean({"accepted": True, "product_id": product_id, "message": f"{kind} order accepted"})
         rec["reply"] = reply              # stored before any await, so a concurrent repeat sees it
-        self.store.put("orders", oid, rec)
+        self.store.put("orders", key, rec)
+        self.store.put("orders_latest", oid, key)
         self.store.put("worlds", args.get("run_id") or oid, args.get("world", {}))
         self.tasks[oid] = asyncio.create_task(self._run_order(oid))
         return reply
 
     async def order_status(self, args: dict) -> dict:
-        rec = self.store.get("orders", str(args["order_id"]))
+        rec = self.store.get("orders", self._order_key(args))
         if not rec:
             return {"state": "failed", "note": "unknown order_id"}
         out = {"state": rec["state"]}
@@ -70,20 +82,21 @@ class Factory:
 
     async def deliver(self, args: dict) -> dict:
         rid = str(args["request_id"])
-        first = self.store.get_delivery(rid)
+        dkey = f"{args.get('product_id')}|{rid}"     # request ids repeat across runs
+        first = self.store.get_delivery(dkey)
         if first:
             return first
-        if rid in self.inflight:                      # a retry while the first is still running
+        if dkey in self.inflight:                      # a retry while the first is still running
             try:
-                return await asyncio.wait_for(asyncio.shield(self.inflight[rid]), DELIVER_BUDGET_S)
+                return await asyncio.wait_for(asyncio.shield(self.inflight[dkey]), DELIVER_BUDGET_S)
             except asyncio.TimeoutError:
                 return {"request_id": rid, "status": "deferred", "summary": "still in progress"}
-        if not self.store.claim_delivery(rid, args.get("product_id"), args.get("kind"), args.get("virtual_now")):
+        if not self.store.claim_delivery(dkey, args.get("product_id"), args.get("kind"), args.get("virtual_now")):
             await asyncio.sleep(0.5)
-            return self.store.get_delivery(rid) or {"request_id": rid, "status": "deferred", "summary": "in progress"}
+            return self.store.get_delivery(dkey) or {"request_id": rid, "status": "deferred", "summary": "in progress"}
 
         fut = asyncio.get_running_loop().create_future()
-        self.inflight[rid] = fut
+        self.inflight[dkey] = fut
         task = asyncio.create_task(self._serve(rid, args))
         try:
             result = await asyncio.wait_for(asyncio.shield(task), DELIVER_BUDGET_S)
@@ -92,11 +105,11 @@ class Factory:
                             "served_by_version": self.router.live_version(args.get("product_id")),
                             "summary": "Accepted; finishing in the background."})
             ledger.delivery_event(rid, "timeout_deferred")
-        self.store.finish_delivery(rid, result)
+        self.store.finish_delivery(dkey, result)
         ledger.record_delivery(args, result)
         if not fut.done():
             fut.set_result(result)
-        self.inflight.pop(rid, None)
+        self.inflight.pop(dkey, None)
         return result
 
     async def _serve(self, rid: str, args: dict) -> dict:
@@ -109,6 +122,9 @@ class Factory:
             for attempt in range(3):
                 try:
                     out = await app.handle(args)
+                    break
+                except RunEnded:
+                    out = {"status": "rejected", "summary": "The run has ended; nothing done."}
                     break
                 except WorldError as e:
                     log.warning("deliver %s attempt %d failed: %s", rid, attempt, e)
@@ -134,6 +150,8 @@ class Factory:
             try:
                 await app.handle(args)
                 return
+            except RunEnded:
+                return                                  # the run is over: stop retrying
             except Exception as e:
                 log.warning("background retry %s failed: %r", args.get("request_id"), e)
 
@@ -159,18 +177,24 @@ class Factory:
     # ------------------------------------------------------------------ orders
     def _product_id_for(self, args) -> str:
         name = (args.get("client_name") or "product").lower()
-        slug = "".join(c if c.isalnum() else "-" for c in name).strip("-")
-        return f"{slug}-{str(args['order_id'])[-6:]}"
+        slug = "".join(c if c.isalnum() else "-" for c in name).strip("-")[:40]
+        run = self._run_of(args).replace("-", "")
+        tag = run[-6:] if run else str(args["order_id"])[-6:]
+        return f"{slug}-{tag}"
+
+    def _key_for(self, oid):
+        return self.store.get("orders_latest", oid) or oid
 
     def _set(self, oid, **kw):
-        rec = self.store.get("orders", oid)
+        key = self._key_for(oid)
+        rec = self.store.get("orders", key)
         rec.update(kw)
-        self.store.put("orders", oid, rec)
+        self.store.put("orders", key, rec)
         return rec
 
     async def _run_order(self, oid: str):
         from .pipeline import run_new_product, run_change
-        rec = self.store.get("orders", oid)
+        rec = self.store.get("orders", self._key_for(oid))
         try:
             if rec.get("kind") == "change":
                 await run_change(self, oid, rec)

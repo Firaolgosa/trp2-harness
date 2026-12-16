@@ -49,11 +49,29 @@ async def discover(f, oid, order, fw: World) -> dict:
     with open(os.path.join("conversations", f"{oid}.view.json"), "w") as fh:
         json.dump(view, fh, indent=2, default=str)
     people = (view.get("people") or view.get("personas") or []) if isinstance(view, dict) else []
-    answers = []
+    # The company's written policy, if the world has it: kept as evidence next to the answers.
+    pages = {}
+    try:
+        lst = await fw.call("policy_list", optional=True)
+        items = lst.get("pages") if isinstance(lst, dict) else lst
+        for it in (items or [])[:20]:
+            pid_ = it.get("page_id") or it.get("id") if isinstance(it, dict) else it
+            if pid_:
+                pages[str(pid_)] = await fw.call("policy_read", optional=True, page_id=str(pid_))
+    except WorldError as e:
+        log.warning("policy pages unavailable: %s", e)
+    if pages:
+        with open(os.path.join("conversations", f"{oid}.policy.json"), "w") as fh:
+            json.dump(pages, fh, indent=2, default=str)
+    answers, asked = [], 0
     for p in people:
         pid = p.get("id") or p.get("persona_id")
-        qs = HALDEN_QUESTIONS.get(pid, GENERIC_QUESTIONS) if TEMPLATE == "halden_trail" else GENERIC_QUESTIONS
+        qs = list(HALDEN_QUESTIONS.get(pid, GENERIC_QUESTIONS) if TEMPLATE == "halden_trail" else GENERIC_QUESTIONS)
+        qs += [q for q in (p.get("suggested_questions") or []) if isinstance(q, str) and q not in qs]
         for q in qs:
+            if asked >= 55:                      # Sim Hours allows 60 per order; keep a margin
+                break
+            asked += 1
             try:
                 a = await fw.call("ask_person", persona_id=pid, question=q[:500])
             except Exception as e:
@@ -151,7 +169,8 @@ def load_app(repo, pid, version, world, store, config):
 
 async def deploy(f, pid, version, repo, config, order, aliases=()):
     t0 = time.time()
-    app = load_app(repo, pid, version, _world(order, "app_token", "app"), f.store, config)
+    from .store import ScopedStore
+    app = load_app(repo, pid, version, _world(order, "app_token", "app"), ScopedStore(f.store, pid), config)
     for _ in range(10):
         if await app.health():
             break
