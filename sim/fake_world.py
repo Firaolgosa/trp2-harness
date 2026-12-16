@@ -40,11 +40,52 @@ ORDERS = {
     "1013": dict(order_id="1013", customer_email="e13@x.com", delivered_at="2026-10-20",
                  lines=[dict(line_id="1013-1", name="Hiking boots", price_paid=160)]),
 }
+
+
+def _real_shape(o):
+    """Halden's real order shape: cents, lines keyed by id, shipping as line SHIP, customer ids."""
+    c = lambda x: int(round(float(x or 0) * 100))
+    lines = {}
+    for ln in o["lines"]:
+        lines[ln["line_id"]] = {"line_id": ln["line_id"], "sku": ln["name"].lower().replace(" ", "-"), "name": ln["name"],
+                                "qty": 1, "paid": c(ln["price_paid"]), "list_price": c(ln["price_paid"]),
+                                "final_sale": bool(ln.get("final_sale")), "refunded": 0, "credited": 0,
+                                "remaining": c(ln["price_paid"]),
+                                "parts": [{"name": p["name"], "list_price": c(p["list_price"])} for p in ln.get("kit_parts", [])]}
+    if o.get("shipping_fee"):
+        f = c(o["shipping_fee"])
+        lines["SHIP"] = {"line_id": "SHIP", "sku": "shipping", "name": "Shipping", "qty": 1, "paid": f, "list_price": f,
+                         "final_sale": False, "parts": [], "refunded": 0, "credited": 0, "remaining": f}
+    return {"id": o["order_id"], "customer": "c-" + o["customer_email"].split("@")[0], "email": o["customer_email"],
+            "delivered_on": o["delivered_at"], "gift": bool(o.get("gift")), "dispute_open": False, "lines": lines}
+
+
+REAL = {k: _real_shape(v) for k, v in ORDERS.items()}
 TICKETS = {}
-RETURNS = {"e10@x.com": 4}
+RETURNS = {"c-e10": 4}
 OUT_OF_STOCK = {"1004-1"}
 
 mcp = MCPServer(name="fake-world")
+SERVICE_TOOLS = set()
+
+
+def env(fn):
+    """Reply the way Sim Hours does: {ok, data: {status, replayed, response}, error, grade}."""
+    import functools, inspect
+
+    @functools.wraps(fn)
+    def wrapper(*a, **k):
+        try:
+            out = fn(*a, **k)
+        except Exception as e:
+            msg = str(e)
+            code = "unavailable" if "503" in msg else "not_found" if "not found" in msg else "error"
+            return {"ok": False, "data": None, "error": {"code": code, "message": msg}, "grade": None}
+        if fn.__name__ in SERVICE_TOOLS:
+            out = {"status": "ok", "replayed": False, "response": out}
+        return {"ok": True, "data": out, "error": None, "grade": None}
+    wrapper.__signature__ = inspect.signature(fn)
+    return wrapper
 
 
 def idem(key, fn):
@@ -63,20 +104,23 @@ def maybe_fail():
 
 
 @mcp.tool()
+@env
 def view() -> dict:
-    return {"brief": "Halden Trail refund desk", "phase": "build",
-            "people": [{"id": p, "name": p.title(), "role": r} for p, r in
+    return {"run": {"phase": {"id": "order"}}, "scenario": {"id": "halden-trail"},
+            "personas": [{"id": p, "display_name": p.title(), "role": r, "suggested_questions": []} for p, r in
                        [("rosa", "head of customer operations"), ("tomas", "finance lead"),
                         ("ivy", "support team lead"), ("sam", "IT")]]}
 
 
 @mcp.tool()
+@env
 def ask_person(persona_id: str, question: str) -> dict:
     S["questions"].append((persona_id, question))
     return {"reply": f"({persona_id}) see the policy, rules as in the brief."}
 
 
 @mcp.tool()
+@env
 def mark_build_complete(order_id: str, release: dict) -> dict:
     if S["built"]:
         return {**S["built"], "repeat": True}
@@ -85,34 +129,43 @@ def mark_build_complete(order_id: str, release: dict) -> dict:
 
 
 @mcp.tool()
+@env
 def report_change_live(order_id: str, version: str, commit_sha: Optional[str] = None) -> dict:
     S["change_live"] = {"order_id": order_id, "version": version, "seq": 2}
     return S["change_live"]
 
 
 @mcp.tool()
+@env
 def practice_reset() -> dict:
     return {"ok": True}
 
 
 @mcp.tool()
+@env
 def helpdesk_get_ticket(ticket_id: str) -> dict:
     maybe_fail()
-    return TICKETS[ticket_id]
+    t = TICKETS[ticket_id]
+    real = {"id": t["ticket_id"], "customer": t["customer_email"], "kind": "message", "channel": "email",
+            "text": t["body"], "created_at": t["created_at"]}
+    return {"merged_into": "", "replies": len(S["replies"].get(ticket_id, [])), "text": t["body"], "ticket": real}
 
 
 @mcp.tool()
-def helpdesk_reply(ticket_id: str, body: str, idempotency_key: str) -> dict:
+@env
+def helpdesk_reply(ticket_id: str, text: str, idempotency_key: str) -> dict:
     maybe_fail()
-    return idem(idempotency_key, lambda: S["replies"].setdefault(ticket_id, []).append(body) or {"ok": True})
+    return idem(idempotency_key, lambda: S["replies"].setdefault(ticket_id, []).append(text) or {"ok": True})
 
 
 @mcp.tool()
+@env
 def helpdesk_note(ticket_id: str, body: str, idempotency_key: str) -> dict:
     return idem(idempotency_key, lambda: S["notes"].setdefault(ticket_id, []).append(body) or {"ok": True})
 
 
 @mcp.tool()
+@env
 def helpdesk_set_status(ticket_id: str, status: str, idempotency_key: str) -> dict:
     maybe_fail()
     S["status"][ticket_id] = status
@@ -120,48 +173,68 @@ def helpdesk_set_status(ticket_id: str, status: str, idempotency_key: str) -> di
 
 
 @mcp.tool()
-def helpdesk_customer_returns(email: str, days: int = 90) -> dict:
-    return {"count": RETURNS.get(email, 0)}
+@env
+def helpdesk_customer_returns(customer: str, days: int) -> dict:
+    n = RETURNS.get(customer, 0)
+    return {"count": n, "customer": customer, "days": days, "returns": [{"n": i} for i in range(n)]}
 
 
 @mcp.tool()
+@env
 def payments_get_order(order_id: str) -> dict:
-    if order_id not in ORDERS:
+    if order_id not in REAL:
         raise ValueError("order not found")
-    o = json.loads(json.dumps(ORDERS[order_id]))
-    for ln in o["lines"]:
-        ln["amount_refunded"] = sum(r["amount"] for r in S["refunds"] if r.get("line_id") == ln["line_id"])
+    o = json.loads(json.dumps(REAL[order_id]))
+    for lid, ln in o["lines"].items():
+        ln["refunded"] = sum(int(round(r["amount"] * 100)) for r in S["refunds"] if r.get("line_id") == lid
+                             and r["order_id"] == order_id)
+        ln["remaining"] = ln["paid"] - ln["refunded"]
     return {"order": o}
 
 
 @mcp.tool()
-def payments_find_orders(email: str) -> dict:
-    return {"orders": [{"order_id": o["order_id"]} for o in ORDERS.values() if o["customer_email"] == email]}
+@env
+def payments_find_orders(query: str) -> dict:
+    return {"orders": [{"order_id": o["id"]} for o in REAL.values() if o["email"] == query]}
+
+
+def _cents(amount):
+    if not isinstance(amount, int) or amount < 1:
+        raise ValueError(f"invalid_args: amount must be integer minor units, got {amount!r}")
+    return amount / 100
 
 
 @mcp.tool()
-def payments_refund(order_id: str, amount: float, idempotency_key: str, line_id: Optional[str] = None,
-                    shipping_amount: Optional[float] = None, reason: Optional[str] = None) -> dict:
+@env
+def payments_refund(order_id: str, line_id: str, amount: int, reason: str, idempotency_key: str) -> dict:
+    dollars = _cents(amount)
+    if line_id not in REAL.get(order_id, {}).get("lines", {}):
+        raise ValueError(f"invalid_args: no line {line_id}")
     def do():
         rid = f"rf_{next(ids)}"
-        S["refunds"].append({"refund_id": rid, "order_id": order_id, "line_id": line_id, "amount": amount,
-                             "shipping": shipping_amount or 0})
+        S["refunds"].append({"refund_id": rid, "order_id": order_id, "line_id": line_id, "amount": dollars})
         return {"refund_id": rid}
     return idem(idempotency_key, do)
 
 
 @mcp.tool()
-def payments_credit(order_id: str, amount: float, idempotency_key: str, email: Optional[str] = None,
-                    line_id: Optional[str] = None, reason: Optional[str] = None) -> dict:
-    return idem(idempotency_key, lambda: S["credits"].append({"order_id": order_id, "amount": amount}) or {"credit_id": f"cr_{next(ids)}"})
+@env
+def payments_credit(order_id: str, line_id: str, amount: int, customer: str, reason: str, idempotency_key: str) -> dict:
+    dollars = _cents(amount)
+    if not customer.startswith("c-"):
+        raise ValueError("invalid_args: customer must be a customer id")
+    return idem(idempotency_key, lambda: S["credits"].append({"order_id": order_id, "amount": dollars, "customer": customer})
+                or {"credit_id": f"cr_{next(ids)}"})
 
 
 @mcp.tool()
+@env
 def payments_exchange(order_id: str, line_id: str, idempotency_key: str) -> dict:
     return idem(idempotency_key, lambda: S["exchanges"].append(line_id) or {"ok": True})
 
 
 @mcp.tool()
+@env
 def payments_replacement(order_id: str, line_id: str, idempotency_key: str) -> dict:
     if line_id in OUT_OF_STOCK:
         return {"ok": False, "error": "out_of_stock"}
@@ -169,21 +242,25 @@ def payments_replacement(order_id: str, line_id: str, idempotency_key: str) -> d
 
 
 @mcp.tool()
-def payments_label(order_id: str, idempotency_key: str, free: bool = False) -> dict:
+@env
+def payments_label(order_id: str, line_id: str, free: bool, idempotency_key: str) -> dict:
     return idem(idempotency_key, lambda: S["labels"].append((order_id, free)) or {"label_id": f"lb_{next(ids)}"})
 
 
 @mcp.tool()
-def teamchat_request_approval(channel: str, amount: float, summary: str, idempotency_key: str,
-                              subject: Optional[str] = None) -> dict:
+@env
+def teamchat_request_approval(channel: str, subject: str, amount: int, reason: str, idempotency_key: str) -> dict:
+    if not isinstance(amount, int):
+        raise ValueError("invalid_args: amount must be integer minor units")
     def do():
         aid = f"ap_{next(ids)}"
-        S["approvals"][aid] = {"amount": amount, "channel": channel, "summary": summary, "subject": subject}
+        S["approvals"][aid] = {"amount": amount / 100, "channel": channel, "summary": reason, "subject": subject}
         return {"approval_id": aid}
     return idem(idempotency_key, do)
 
 
 @mcp.tool()
+@env
 def teamchat_post(channel: str, text: str) -> dict:
     S["posts"].append((channel, text))
     return {"ok": True}
@@ -200,6 +277,9 @@ def _sim_set(tickets: dict, fail_next: int = 0) -> dict:
     TICKETS.update(tickets)
     S["fail_next"] = fail_next
     return {"ok": True}
+
+
+SERVICE_TOOLS.update(n for n in dir() if n.startswith(('helpdesk_', 'payments_', 'teamchat_')))
 
 
 if __name__ == "__main__":

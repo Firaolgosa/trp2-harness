@@ -76,6 +76,8 @@ async def main():
             break
         await asyncio.sleep(0.5)
     check("order reaches live", st["state"] == "live", st)
+    qs = (await w.call("_sim_state"))["questions"]
+    check("discovery asked every persona", {q[0] for q in qs} == {"rosa", "tomas", "ivy", "sam"}, qs)
     if st["state"] != "live":
         return
 
@@ -96,7 +98,7 @@ async def main():
 
     async def send(rid, tid, now=NOW1, kind="ticket.created"):
         return await door("deliver", {"product_id": pid, "request_id": rid, "kind": kind, "virtual_now": now,
-                                      "payload": {"ticket": T[tid]}})
+                                      "payload": {"ticket_id": tid}})   # ids only, as Sim Hours sends
 
     res = dict(zip(T, await asyncio.gather(*[send(f"r_{t}", t) for t in T])))
     for t, r in res.items():
@@ -110,11 +112,11 @@ async def main():
     check("E1 refund 172", refunds.get("1001-1", {}).get("amount") == 172.0, refunds.get("1001-1"))
     check("E2 no refund before approval", "1002-1" not in refunds)
     check("E3 no money, waiting", "1003-1" not in refunds and s["status"].get("E3") == "waiting_on_customer")
-    r4 = refunds.get("1004-1", {})
-    check("E4 out of stock -> refund 51.95", round(r4.get("amount", 0) + r4.get("shipping", 0), 2) == 51.95, r4)
+    r4 = [r for r in s["refunds"] if r["order_id"] == "1004"]
+    check("E4 out of stock -> refund 51.95 (item + SHIP line)", round(sum(r["amount"] for r in r4), 2) == 51.95, r4)
     check("E5 declined", s["status"].get("E5") == "solved" and "1005-1" not in refunds and "final sale" in s["replies"]["E5"][0])
     check("E6 asked only", s["status"].get("E6") == "waiting_on_customer" and not any(r["order_id"] == "1006" for r in s["refunds"]))
-    check("E7 credit 82", any(c["amount"] == 82.0 for c in s["credits"]), s["credits"])
+    check("E7 credit 82 to the customer id", any(c["amount"] == 82.0 and c["customer"].startswith("c-") for c in s["credits"]), s["credits"])
     check("E8 with person", s["status"].get("E8") == "with_person" and "1008-1" not in refunds)
     check("E9 refund 43.43", refunds.get("1009-1", {}).get("amount") == 43.43, refunds.get("1009-1"))
     check("E10 with person", s["status"].get("E10") == "with_person")
@@ -159,6 +161,20 @@ async def main():
     again = await send("r_E1_again", "E1", NOW2)
     s2 = await w.call("_sim_state")
     check("re-sent E1 under new id: no new refund", len([r for r in s2["refunds"] if r["line_id"] == "1001-1"]) == 1, again)
+
+    # A new run that reuses the same order id must build again, not answer from the old run.
+    order2 = {**order, "run_id": "simrun_2"}
+    b1 = await door("submit_order", order2)
+    check("new run, same order id: a new product", b1["accepted"] and b1["product_id"] != pid, (b1, pid))
+    for _ in range(120):
+        st = await door("order_status", {"order_id": "ord_1", "run_id": "simrun_2"})
+        if st["state"] in ("live", "failed"):
+            break
+        await asyncio.sleep(0.5)
+    check("new run's order reaches live", st["state"] == "live", st)
+    r2 = await door("deliver", {"product_id": b1["product_id"], "request_id": "r_E1", "kind": "ticket.created",
+                                "virtual_now": NOW1, "payload": {"ticket_id": "E1"}})
+    check("same request id in the new run is served fresh", r2.get("served_by_version") == "1.0.0", r2)
 
     print(f"\n{len(fails)} failures" + (": " + ", ".join(fails) if fails else ""))
 
