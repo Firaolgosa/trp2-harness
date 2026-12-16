@@ -48,6 +48,7 @@ class Order:
     shipping_fee: Decimal = Decimal("0")
     gift: bool = False
     open_dispute: bool = False
+    customer_id: str = ""
 
 
 @dataclass

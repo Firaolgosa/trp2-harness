@@ -48,9 +48,9 @@ def heuristic(text: str, order: Optional[Order]) -> dict:
     reason = "customer_choice"
     if re.search(r"wrong (item|size sent|colou?r sent)|not what i ordered|sent me the wrong", t):
         reason = "wrong_item"
-    elif re.search(r"arrived (cracked|broken|damaged)|damaged (in|on) (arrival|delivery|shipping)|cracked", t):
+    elif re.search(r"arrived[^.]{0,30}\b(cracked|broken|damaged|bent|torn|ripped|smashed|dented)|damaged (in|on) (arrival|delivery|shipping)|cracked", t):
         reason = "damaged_on_arrival"
-    elif re.search(r"defect|stopped working|broke|leak|faulty|fell apart|seam", t):
+    elif re.search(r"defect|stopped working|broke|leak|faulty|fell apart|seam|\bsplit\b|\bhole\b|ripped|\btore\b|came apart|peel", t):
         reason = "defective"
     unused = False if re.search(r"\b(worn|used it|washed|wore)\b", t) and not re.search(r"unworn|unused|never (worn|used)", t) else (
         True if re.search(r"unworn|unused|tags on|never (worn|used)|unopened|brand new|in the box", t) else None)
