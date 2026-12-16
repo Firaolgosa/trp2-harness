@@ -174,8 +174,8 @@ def helpdesk_reply(ticket_id: str, text: str, idempotency_key: str) -> dict:
 
 @mcp.tool()
 @env
-def helpdesk_note(ticket_id: str, body: str, idempotency_key: str) -> dict:
-    return idem(idempotency_key, lambda: S["notes"].setdefault(ticket_id, []).append(body) or {"ok": True})
+def helpdesk_note(ticket_id: str, text: str, idempotency_key: str) -> dict:
+    return idem(idempotency_key, lambda: S["notes"].setdefault(ticket_id, []).append(text) or {"ok": True})
 
 
 @mcp.tool()
@@ -266,7 +266,10 @@ def payments_label(order_id: str, line_id: str, free: bool, idempotency_key: str
 def teamchat_request_approval(channel: str, subject: str, amount: int, reason: str, idempotency_key: str) -> dict:
     if not isinstance(amount, int):
         raise ValueError("invalid_args: amount must be integer minor units")
+    if idempotency_key in S.setdefault("idem_err", {}):
+        raise ServiceError("error", S["idem_err"][idempotency_key])     # replays the first answer, like Sim Hours
     if channel != "refund-approvals":
+        S["idem_err"][idempotency_key] = "channel_unknown"
         raise ServiceError("error", "channel_unknown")
     def do():
         aid = f"ap_{next(ids)}"

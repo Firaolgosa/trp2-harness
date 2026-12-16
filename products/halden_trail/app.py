@@ -115,6 +115,7 @@ class RefundDesk:
                  prior_policy: Optional[Policy] = None, effective_from: Optional[str] = None):
         self.version, self.world, self.store, self.policy = version, world, store, policy
         self.ticket_customer = {}
+        self.approval_channel = None
         self.prior_policy, self.effective_from = prior_policy, effective_from
         self.order_locks: dict = {}
 
@@ -303,7 +304,22 @@ class RefundDesk:
                     "moves": [{"kind": m.kind, "line_id": m.line_id, "amount": str(m.amount), "note": m.note} for m in d.moves],
                     "reply": d.reply, "rules": d.rules, "note": d.note, "outcome": d.outcome,
                     "amount": str(d.approval_amount), "version": self.version}
-            r = await self.request_approval(tid, d, policy, order)
+            try:
+                r = await self.request_approval(tid, d, policy, order)
+            except WorldError as e:
+                if "channel" not in str(e.payload).lower():
+                    raise
+                # No approval channel exists for us: never pay above the limit unapproved; a person decides.
+                await self.world.call("helpdesk_note", optional=True, ticket_id=tid,
+                                      text=f"{d.note} Approval could not be requested ({e.payload}); passed to the team (R10).",
+                                      idempotency_key=self.key(tid, "note", "approval-failed"))
+                await self.world.call("helpdesk_reply", ticket_id=tid,
+                                      text="Thanks for your request. Because of the amount, our team needs to approve this refund, "
+                                           "and they'll be in touch shortly.\n\nThis follows our returns policy (R10).\n\nHalden Trail Support",
+                                      idempotency_key=self.key(tid, "reply", "approval-failed"))
+                await self.world.call("helpdesk_set_status", ticket_id=tid, status="with_person",
+                                      idempotency_key=self.key(tid, "status", "with_person"))
+                return {"status": "handled", "summary": self.summary(d) + " Approval channel unavailable; passed to the team."}
             aid = str(_g(r, "approval_id", "id", default=r if isinstance(r, str) else ""))
             if not aid:
                 raise WorldError("teamchat_request_approval", {"code": "no_approval_id", "reply": r})
@@ -320,18 +336,25 @@ class RefundDesk:
         await self.finish(tid, d)
         return {"status": "handled", "summary": self.summary(d)}
 
-    async def request_approval(self, tid, d: Decision, policy: Policy, order: Order):
-        """Ask for approval. Worlds spell the channel differently (#refund-approvals / refund-approvals)."""
+    def channel_candidates(self, policy: Policy):
         name = policy.approval_channel
+        bare = name.lstrip("#")
+        return list(dict.fromkeys(filter(None, [
+            self.store.get("channel", "approvals"), self.approval_channel,
+            name, bare, "#" + bare, "approvals", "#approvals"])))
+
+    async def request_approval(self, tid, d: Decision, policy: Policy, order: Order):
+        """Ask for approval. The channel's spelling differs between worlds; each spelling gets its own
+        idempotency key, or the world would replay the first failure for every later spelling."""
         last = None
-        for ch in dict.fromkeys([self.store.get("channel", "approvals") or name, name, name.lstrip("#"), "#" + name.lstrip("#")]):
+        for ch in self.channel_candidates(policy):
             try:
                 r = await self.world.call(
                     "teamchat_request_approval", channel=ch, amount=self.out(d.approval_amount),
                     reason=f"{d.note} Rules: {', '.join(d.rules)}."[:2000],
                     subject=f"Ticket {tid}: {d.outcome} ${d.approval_amount}"[:200], ticket_id=tid,
                     order_id=order.order_id, summary=f"{d.note} Rules: {', '.join(d.rules)}.",
-                    idempotency_key=self.key(tid, "approval"))
+                    idempotency_key=self.key(tid, "approval", ("hash-" if ch.startswith("#") else "") + ch.lstrip("#")))
                 self.store.put("channel", "approvals", ch)
                 return r
             except WorldError as e:
@@ -435,4 +458,6 @@ def create(version: str, world: World, store: Store, config: dict) -> RefundDesk
     from .policy import POLICIES
     policy = POLICIES[str(config.get("policy", "1"))]
     prior = POLICIES.get(str(config["prior_policy"])) if config.get("prior_policy") else None
-    return RefundDesk(version, world, store, policy, prior, config.get("effective_from"))
+    desk = RefundDesk(version, world, store, policy, prior, config.get("effective_from"))
+    desk.approval_channel = config.get("approval_channel")
+    return desk

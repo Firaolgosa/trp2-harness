@@ -127,6 +127,7 @@ async def main():
     check("E4 told it was refunded", "refunded $51.95" in (s["replies"].get("E4") or [""])[-1], s["replies"].get("E4"))
     check("replies signed", all(r[-1].endswith("Halden Trail Support") for r in s["replies"].values()))
 
+    check("build probed the approval channel on the practice copy", any(v["subject"] == "Build check: approval channel" for v in s["approvals"].values()), s["approvals"])
     aid = next(a for a, v in s["approvals"].items() if v["amount"] == 412.0)
     ev = {"type": "approval.decided", "timestamp": NOW1, "data": {"approval_id": aid, "amount": 412, "decision": "approved", "by": "tomas"}}
     c1, c2, c3 = await hook(pid, ev, "wh_1"), await hook(pid, ev, "wh_1"), await hook(pid, ev, "wh_2")

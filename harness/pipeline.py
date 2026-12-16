@@ -3,10 +3,12 @@
 Interim scope: the product is built by the template builder from products/<template> and the mold.
 Each stage is written to the ledger; every release commit lands in the product's own git repo.
 """
-import asyncio, importlib.util, json, os, shutil, subprocess, sys, tempfile, time
+import asyncio, importlib.util, json, logging, os, shutil, subprocess, sys, tempfile, time
 
 from . import ledger
-from .world import World
+from .world import World, WorldError
+
+log = logging.getLogger("pipeline")
 
 TEMPLATE = "halden_trail"
 HARNESS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -117,6 +119,28 @@ async def discover(f, oid, order, fw: World) -> dict:
     ledger.stage(order.get("product_id"), "discover", harness="scripted-questions", model="none",
                  outcome=f"{len(answers)} answers", started=t0, order_id=oid, run_id=order.get("run_id"))
     return {"view": view, "answers": answers}
+
+
+APPROVAL_CHANNELS = ["#refund-approvals", "refund-approvals", "#approvals", "approvals", "#finance", "finance"]
+
+
+async def probe_approval_channel(fw: World, run_id) -> str:
+    """Find the approval channel's real name on the practice copy before going live."""
+    await fw.list_tools()
+    if not fw.has("teamchat_request_approval"):
+        return None
+    for ch in APPROVAL_CHANNELS:
+        try:
+            await fw.call("teamchat_request_approval", attempts=2, channel=ch, subject="Build check: approval channel",
+                          amount=0, reason="Harness build check on the practice copy; please ignore.",
+                          idempotency_key=f"probe:{run_id}:{'hash-' if ch.startswith('#') else ''}{ch.lstrip('#')}")
+            log.info("approval channel is %s", ch)
+            return ch
+        except WorldError as e:
+            if "channel" not in str(e.payload).lower():
+                log.warning("channel probe stopped at %s: %s", ch, e)
+                return None
+    return None
 
 
 def write_mold(repo, order, discovery, config):
@@ -243,6 +267,13 @@ async def run_new_product(f, oid, order):
     f._set(oid, state="building", stage="implement")
     t0 = time.time()
     config = {"policy": "1"}
+    try:
+        ch = await probe_approval_channel(fw, run_id)
+    except Exception as e:
+        log.warning("approval channel probe failed: %r", e); ch = None
+    if ch:
+        config["approval_channel"] = ch
+        f.store.put("approval_channel", pid, ch)
     repo, sha = await asyncio.to_thread(build_repo, pid, "1.0.0", config, "Build refund desk v1.0.0", run_id, order, discovery)
     ledger.stage(pid, "implement", harness="template-builder", model="none", outcome="ok", started=t0,
                  commit=sha, order_id=oid, run_id=run_id)
@@ -274,6 +305,8 @@ async def run_change(f, oid, order):
     f._set(oid, state="building", stage="implement", product_id=pid)
     t0 = time.time()
     config = {"policy": "2", "prior_policy": "1", "effective_from": order.get("virtual_now")}
+    if f.store.get("approval_channel", pid):
+        config["approval_channel"] = f.store.get("approval_channel", pid)
     repo, sha = await asyncio.to_thread(build_repo, pid, version, config, f"Change order: holiday policy v{version}", run_id, order)
     ledger.stage(pid, "implement", harness="template-builder", model="none", outcome="ok", started=t0,
                  commit=sha, order_id=oid, run_id=run_id)
