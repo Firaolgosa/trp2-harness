@@ -124,3 +124,18 @@ class ChangeOrder(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WindowEdges(unittest.TestCase):
+    """Added after planted bugs H5 and H6 survived (results/mutants.md): window edges were unchecked."""
+
+    def test_used_item_on_day_30_cites_r1_and_day_31_cites_r2(self):
+        d30 = decide(facts(unused=False), order("100", date(2026, 11, 14)), NOW, POLICY_V1)
+        d31 = decide(facts(unused=False), order("100", date(2026, 11, 13)), NOW, POLICY_V1)
+        self.assertEqual((d30.outcome, d30.rules, d31.rules), ("decline", ["R1"], ["R2"]))
+
+    def test_day_60_is_late_credit_and_day_61_is_closed(self):
+        d60 = decide(facts(), order("100", date(2026, 10, 15)), NOW, POLICY_V1)
+        d61 = decide(facts(), order("100", date(2026, 10, 14)), NOW, POLICY_V1)
+        self.assertEqual(d60.outcome, "offer")
+        self.assertEqual((d61.outcome, d61.moves, d61.rules), ("decline", [], ["R2"]))

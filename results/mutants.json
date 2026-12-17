@@ -1,0 +1,237 @@
+{
+  "at": "2026-12-17T07:50:26Z",
+  "baseline_checks_fail": {
+    "halden_trail": false,
+    "generic": false
+  },
+  "caught": 16,
+  "total": 18,
+  "equivalent": 2,
+  "mutants": [
+    {
+      "id": "H1",
+      "route": "halden_trail",
+      "file": "products/halden_trail/engine.py",
+      "bug": "R10: exactly $250 waits for approval",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_exactly_250_needs_no_approval"
+      ],
+      "summary": "FAILED (failures=1)"
+    },
+    {
+      "id": "H2",
+      "route": "halden_trail",
+      "file": "products/halden_trail/engine.py",
+      "bug": "R10: refunds up to $500 skip approval",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_e1_after_change_needs_approval",
+        "test_e2_approval_over_limit"
+      ],
+      "summary": "FAILED (failures=2)"
+    },
+    {
+      "id": "H3",
+      "route": "halden_trail",
+      "file": "products/halden_trail/engine.py",
+      "bug": "R5: the $8 label fee is never charged",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_e1_after_change_needs_approval",
+        "test_e1_refund_less_label",
+        "test_e2_approval_over_limit",
+        "test_e3_after_change_credit_bonus",
+        "test_e3_late_offer_credit",
+        "test_e7_gift_credit",
+        "test_e9_kit_part",
+        "test_exactly_250_needs_no_approval"
+      ],
+      "summary": "FAILED (failures=9)"
+    },
+    {
+      "id": "H4",
+      "route": "halden_trail",
+      "file": "products/halden_trail/engine.py",
+      "bug": "R7: no deduction for missing parts",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_missing_parts_15pct"
+      ],
+      "summary": "FAILED (failures=1)"
+    },
+    {
+      "id": "H5",
+      "route": "halden_trail",
+      "file": "products/halden_trail/engine.py",
+      "bug": "R1: day 30 treated as late",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_used_item_on_day_30_cites_r1_and_day_31_cites_r2"
+      ],
+      "summary": "FAILED (failures=1)"
+    },
+    {
+      "id": "H6",
+      "route": "halden_trail",
+      "file": "products/halden_trail/engine.py",
+      "bug": "R2: returns accepted up to day 90",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_day_60_is_late_credit_and_day_61_is_closed"
+      ],
+      "summary": "FAILED (failures=1)"
+    },
+    {
+      "id": "H7",
+      "route": "halden_trail",
+      "file": "products/halden_trail/engine.py",
+      "bug": "R11: frequent returners not handed to a person",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_e10_repeat_returner"
+      ],
+      "summary": "FAILED (failures=1)"
+    },
+    {
+      "id": "H8",
+      "route": "halden_trail",
+      "file": "products/halden_trail/engine.py",
+      "bug": "R11: refunds while a payment dispute is open",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_dispute_handoff"
+      ],
+      "summary": "FAILED (failures=1)"
+    },
+    {
+      "id": "H9",
+      "route": "halden_trail",
+      "file": "products/halden_trail/engine.py",
+      "bug": "R8: gift recipients get cash refunds",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_e7_gift_credit"
+      ],
+      "summary": "FAILED (failures=1)"
+    },
+    {
+      "id": "H10",
+      "route": "halden_trail",
+      "file": "products/halden_trail/policy.py",
+      "bug": "v2: holiday window excludes its first and last day",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_holiday_45_day_window"
+      ],
+      "summary": "FAILED (failures=1)"
+    },
+    {
+      "id": "G1",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "cap: refund more than was paid (customer-written amounts)",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_amount_from_customer_text_is_capped_at_paid",
+        "test_bonus_never_applies_to_refunds",
+        "test_cap_counts_what_was_already_returned",
+        "test_rule_bonus_on_credit_may_exceed_paid_but_is_bounded",
+        "test_two_moves_on_one_line_never_exceed_it"
+      ],
+      "summary": "FAILED (failures=5, skipped=3)"
+    },
+    {
+      "id": "G2",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "approval: an inclusive limit is ignored",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_inclusive_limit"
+      ],
+      "summary": "FAILED (failures=1, skipped=3)"
+    },
+    {
+      "id": "G3",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "safety: injuries and legal threats get money instead of a person",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_injury_text_forces_person_even_if_model_refunds",
+        "test_legal_threat"
+      ],
+      "summary": "FAILED (failures=2, skipped=3)"
+    },
+    {
+      "id": "G4",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "identification: money without an order",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_no_order_no_money"
+      ],
+      "summary": "FAILED (errors=1, skipped=3)"
+    },
+    {
+      "id": "G5",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "bonus: credit bonuses paid out as cash refunds",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_bonus_never_applies_to_refunds"
+      ],
+      "summary": "FAILED (failures=1, skipped=3)"
+    },
+    {
+      "id": "G6",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "equivalent mutant: a later `amt > 0` test already drops non-positive moves - expected to survive",
+      "caught": false,
+      "consistent": true,
+      "failing_checks": [],
+      "summary": "OK (skipped=3)"
+    },
+    {
+      "id": "G7",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "equivalent mutant: the hand-off branch never carries moves - expected to survive",
+      "caught": false,
+      "consistent": true,
+      "failing_checks": [],
+      "summary": "OK (skipped=3)"
+    },
+    {
+      "id": "G8",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "agreement: two proposals with different amounts count as agreeing",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_signature_differs_on_amount_and_matches_on_wording"
+      ],
+      "summary": "FAILED (failures=1, skipped=3)"
+    }
+  ]
+}
