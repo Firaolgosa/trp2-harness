@@ -1,0 +1,2 @@
+{"request_id": "CK-1", "product_id": "contract-check-shop-54598f", "kind": "ticket.created", "virtual_now": "2026-01-05T09:01:30Z", "status": "deferred", "served_by_version": "1.0.0", "summary": "Accepted; finishing in the background.", "ms": null, "at": 1797413630.8213}
+{"request_id": "CK-2", "product_id": "contract-check-shop-54598f", "kind": "ticket.created", "virtual_now": "2026-01-05T09:04:00Z", "status": "rejected", "served_by_version": "1.0.0", "summary": "The run has ended; nothing done.", "ms": null, "at": 1797413646.0070558}

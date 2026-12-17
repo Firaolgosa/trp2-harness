@@ -1,0 +1,2 @@
+{"request_id": "check-request_id", "product_id": "check-client-name-der_id", "kind": "check-kind", "virtual_now": "2026-01-05T08:00:00+00:00", "status": "rejected", "served_by_version": null, "summary": "no live version for check-client-name-der_id", "ms": null, "at": 1797347144.776886}
+{"request_id": "check-request_id", "product_id": "check-client-name-run_id", "kind": "check-kind", "virtual_now": "2026-01-05T08:00:00+00:00", "status": "rejected", "served_by_version": null, "summary": "no live version for check-client-name-run_id", "ms": null, "at": 1797413519.9319198}

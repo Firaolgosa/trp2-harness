@@ -97,16 +97,7 @@ async def discover(f, oid, order, fw: World) -> dict:
         json.dump(view, fh, indent=2, default=str)
     people = (view.get("people") or view.get("personas") or []) if isinstance(view, dict) else []
     # The company's written policy, if the world has it: kept as evidence next to the answers.
-    pages = {}
-    try:
-        lst = await fw.call("policy_list", optional=True)
-        items = lst.get("pages") if isinstance(lst, dict) else lst
-        for it in (items or [])[:20]:
-            pid_ = it.get("page_id") or it.get("id") if isinstance(it, dict) else it
-            if pid_:
-                pages[str(pid_)] = await fw.call("policy_read", optional=True, page_id=str(pid_))
-    except WorldError as e:
-        log.warning("policy pages unavailable: %s", e)
+    pages = await read_policy(fw)
     if pages:
         with open(os.path.join("conversations", f"{oid}.policy.json"), "w") as fh:
             json.dump(pages, fh, indent=2, default=str)
@@ -208,6 +199,12 @@ def build_repo(pid, version, config, issue_title, run_id, order, discovery=None,
     os.makedirs(repo, exist_ok=True)
     if not os.path.exists(os.path.join(repo, ".git")):
         _git(repo, "init", "-q", "-b", "main")
+    with open(os.path.join(repo, ".gitignore"), "w") as fh:
+        fh.write("__pycache__/\n*.pyc\n")
+    try:
+        _git(repo, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "__pycache__")
+    except subprocess.CalledProcessError:
+        pass
     src = os.path.join(HARNESS_ROOT, "products", route)
     for name in os.listdir(src):
         if name.endswith(".py"):
@@ -376,6 +373,21 @@ async def run_new_product(f, oid, order):
     f._set(oid, state="live", stage=None, release="1.0.0", note=json.dumps(res, default=str)[:300])
 
 
+async def read_policy(fw) -> dict:
+    """The company's written policy pages, if the world has them."""
+    pages = {}
+    try:
+        lst = await fw.call("policy_list", optional=True)
+        items = lst.get("pages") if isinstance(lst, dict) else lst
+        for it in (items or [])[:20]:
+            pid_ = it.get("page_id") or it.get("id") if isinstance(it, dict) else it
+            if pid_:
+                pages[str(pid_)] = await fw.call("policy_read", optional=True, page_id=str(pid_))
+    except WorldError as e:
+        log.warning("policy pages unavailable: %s", e)
+    return pages
+
+
 async def run_change(f, oid, order):
     pid = order.get("product_id") or next(iter(f.router.live), None)
     run_id = order.get("run_id")
@@ -392,7 +404,15 @@ async def run_change(f, oid, order):
         u0 = llm.usage_snapshot()
         with open(os.path.join(WORKSPACE, "products", pid, "mold.json")) as fh:
             old_mold = json.load(fh)
-        mold, change = await generic.apply_change(old_mold, order.get("request_text") or "")
+        change_text = order.get("request_text") or ""
+        pages = await read_policy(fw)       # the written policy may have been updated with the change
+        if pages:
+            with open(os.path.join("conversations", f"{oid}.policy.json"), "w") as fh:
+                json.dump(pages, fh, indent=2, default=str)
+            now_text = generic.policy_text(pages)
+            if now_text.strip() not in "\n".join(old_mold.get("documents") or []):
+                change_text += "\n\nCURRENT WRITTEN POLICY (may already include the change):\n" + now_text[:6000]
+        mold, change = await generic.apply_change(old_mold, change_text)
         used, builder = llm.usage_since(u0), "mold-builder"
         with open(os.path.join("conversations", f"{oid}.mold.json"), "w") as fh:
             json.dump({"change": change, "mold": mold}, fh, indent=2, default=str)

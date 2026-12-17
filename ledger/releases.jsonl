@@ -1,0 +1,11 @@
+{"product": "contract-check-shop-rder-1", "version": "1.0.0", "commit": "b4213b198be754736bbe5a726e8b0cf415e65fc1", "run_id": "01a27dd4-5fae-74a7-861a-c535de3be425", "kind": "new_product", "at": 1797407471.1708028}
+{"product": "contract-check-shop-rder-1", "version": "1.1.0", "commit": "b7a9907e0b8f7e02c10f69a4c317dbc25831dc3c", "run_id": "01a27dd4-5fae-74a7-861a-c535de3be425", "kind": "change", "at": 1797407484.9304268}
+{"product": "contract-check-shop-54598f", "version": "1.0.0", "commit": "ce84644910ed6984cb290a80fa938db2dc6dc567", "run_id": "01a27e31-fa41-713f-9307-00689a54598f", "kind": "new_product", "at": 1797413575.474122}
+{"product": "halden-trail-rder-1", "version": "1.0.0", "commit": "3ada3dc67f7d2a91c2b3058c92e06fba85760e74", "run_id": "01a27e38-1d30-75a8-b0b5-92b9b31981a4", "kind": "new_product", "at": 1797413955.664351}
+{"product": "halden-trail-rder-1", "version": "1.1.0", "commit": "f974e9b00e0038498ae1ab7e430d6bcccde345c0", "run_id": "01a27e38-1d30-75a8-b0b5-92b9b31981a4", "kind": "change", "at": 1797414199.6335921}
+{"product": "halden-trail-3ab8d8", "version": "1.0.0", "commit": "bbec5d1730dcaa4485cf22b69f68a3a2f6b1cb33", "run_id": "01a27e71-7dfe-75b0-849f-e23d863ab8d8", "kind": "new_product", "at": 1797417866.693289}
+{"product": "halden-trail-3ab8d8", "version": "1.1.0", "commit": "a4ecd5e95d00819c1cdda36965f46006a06ee0b5", "run_id": "01a27e71-7dfe-75b0-849f-e23d863ab8d8", "kind": "change", "at": 1797418125.955132}
+{"product": "halden-trail-efca67", "version": "1.0.0", "commit": "424c09b993cc194928a1b5cc9c58456ef13144b0", "run_id": "01a27ebf-9dbb-71f1-a145-d864ffefca67", "kind": "new_product", "at": 1797423354.17909}
+{"product": "halden-trail-efca67", "version": "1.1.0", "commit": "da4d75a61b1022ca58799f78a664efee6fceef2c", "run_id": "01a27ebf-9dbb-71f1-a145-d864ffefca67", "kind": "change", "at": 1797423613.8851168}
+{"product": "halden-trail-652943", "version": "1.0.0", "commit": "a196085580e8054614881c422b7654c4698f83a1", "run_id": "01a27ee7-a240-718a-a197-0ae66e652943", "kind": "new_product", "at": 1797426436.103869}
+{"product": "halden-trail-652943", "version": "1.1.0", "commit": "2e7e66d4462297f24c4061f451b87494d25fbdea", "run_id": "01a27ee7-a240-718a-a197-0ae66e652943", "kind": "change", "at": 1797426756.197741}

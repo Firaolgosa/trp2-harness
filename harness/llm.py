@@ -123,6 +123,8 @@ def _semaphore() -> asyncio.Semaphore:
 
 
 def _record(rec):
+    from . import ledger
+    rec.setdefault("run_id", ledger.CURRENT_RUN.get("id"))
     os.makedirs("ledger", exist_ok=True)
     with open("ledger/model_calls.jsonl", "a") as f:
         f.write(json.dumps(rec) + "\n")

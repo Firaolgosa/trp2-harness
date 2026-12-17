@@ -37,7 +37,7 @@ class Factory:
     async def describe(self) -> dict:
         from .builders import HARNESSES, MODELS
         out = {"contract_version": "1", "name": NAME, "version": VERSION,
-               "harnesses": HARNESSES, "models": MODELS}
+               "harnesses": list(HARNESSES), "models": list(MODELS)}
         if os.environ.get("HARNESS_REPO_URL"):
             out["repo_url"] = os.environ["HARNESS_REPO_URL"]
         return out

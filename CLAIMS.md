@@ -1,0 +1,38 @@
+# Claims
+
+Each claim names the files that back it. Figures come from `tools/report.py` (records to tables) and
+`tools/mutants.py` (planted bugs), never typed by hand. Known gaps are listed below; nothing is left out on purpose.
+
+| # | claim | backing files |
+|---|---|---|
+| C1 | The front door implements Factory contract v1 over the relay and HTTPS. A repeated `submit_order` or `deliver` returns the first answer; an order id reused in a new run builds again. | `harness/core.py`, `harness/relay.py`, `harness/server.py`; `sim/driver.py` checks "repeat gives the identical answer", "same request_id returns first result", "a new run with the same order id builds again"; `results/sim/template-1.txt` |
+| C2 | Products are built by the harness, one repository each, with mold, code, issues and a commit per release that names the run, order and issue. | `harness/pipeline.py` (`build_repo`); RELEASES.md (`in repo` column checked with `git cat-file`); the product repository links in README.md |
+| C3 | Every release passed holdout checks that live outside the product repo and are never copied in. | `harness/pipeline.py` (`gate`); `ledger/gate.jsonl`; `checks/halden_trail/`, `checks/generic/` |
+| C4 | The checks catch 16 of 18 planted bugs, and the 2 that survive are equivalent mutants. The first pass caught 14 of 18 and led to two new window-edge checks. | `tools/mutants.py`, `results/mutants.md`, `results/mutants.json`; commit "Planted-bug record" in git history |
+| C5 | Money is safe whatever the model says: no money without an order; injury, legal threats and disputes go to a person; per-line caps; approval above the limit; amounts summed by code; customer-written amounts are never used. | `products/generic/guard.py`; `checks/generic/test_guard.py`; `results/mutants.md` (G1–G5, G8); sim injection check in `results/sim/*.txt` |
+| C6 | Money moves exactly once across retries, duplicate webhooks, duplicate approval decisions, a lost webhook (found by polling) and the blue-green switch. | `products/halden_trail/app.py` (idempotency keys, `first_time`, `poll_approvals`); sim checks "refunded 412 exactly once after duplicate approvals", "approval found by polling without a webhook" in `results/sim/template-1.txt` |
+| C7 | Change orders go live blue-green with no dropped delivery, and every answer names the version that served it. | `harness/router.py`; `deliveries/<run>.jsonl` (`served_by_version`); `results/figures.md` "served by version" |
+| C8 | Outages defer and retry instead of becoming wrong answers. A payments brownout during lookup does not make the desk ask for an order number. | `products/halden_trail/app.py` (`_absent`); `sim/driver.py` brownout checks; `results/sim/template-1.txt` |
+| C9 | An unknown client is handled by a mold-driven product. Measured on Halden as if unknown, see RESULTS.md. | `harness/generic.py`, `products/generic/`; `results/sim/generic-*.txt` and `.stages.jsonl` |
+| C10 | Cost and time per stage, and per model call, are recorded. | `ledger/stages.jsonl`, `ledger/model_calls.jsonl`; `results/figures.md` |
+| C11 | Scores from Sim Hours runs. | screenshots attached on the submission page and named in RESULTS.md; run ids match `deliveries/<run_id>.jsonl` |
+
+## Known gaps
+
+- **The generic path is not deterministic.** It depends on the model. Across recorded sims of Halden-as-unknown, the same ticket was sometimes decided differently (`results/sim/generic-*.txt`); the misses are wrong fee application and remedy choice, never unsafe money. Two-vote agreement reduces this but does not remove it.
+- **The free-tier model is rate-limited.** It refuses some calls (429/503). Those tickets are deferred and retried, so they finish later than the shift's first answer. This is visible in `ledger/model_calls.jsonl`.
+- **Records written before the fix are untagged.** Model calls before run tagging was added are grouped as `untagged` in `results/figures.md`, so per-run model cost exists only for later runs.
+- **The world's "not found" error code was never observed.** `_absent` matches common wordings, and on the final retry it treats any lookup error as "not found", so an unknown order is asked for after about 2.5 minutes rather than at once.
+- **The interim Halden runs used code from before** the persistent world session and the outage fix. Run `01a27ee7…` deferred 35 of 47 deliveries because of slow per-call sessions (`results/figures.md`).
+- **The sandbox image** has been built and run locally only against the fake world. Its behaviour with Sim Hours' real model service, git remote and limits is shown only by the sandbox run record.
+- **Sim Hours run scores** come from the run pages (screenshots), not from files we produce.
+
+## Client note
+
+The desk makes routine refund decisions itself and hands the rest to your people. It is deliberately careful with money:
+- it never refunds more than was paid on a line;
+- it never uses an amount written by the customer;
+- it waits for your approval above your limit;
+- it passes injuries, legal threats and disputes to a person.
+
+For a client it already knows, it follows a tested rule engine. For a new client, it learns your rules from your written policy and from interviews with your people. Every rule it uses is numbered, with where it came from, and every assumption is marked with the reason. Please review `mold.json` in your product repository: correcting a rule there and asking for a change is how the desk learns. Where it is unsure, or the model service is down, it waits or asks a person rather than guessing.
