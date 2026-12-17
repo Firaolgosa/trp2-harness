@@ -143,6 +143,12 @@ def _guess_limit(text: str) -> Optional[Decimal]:
     return None
 
 
+def _guess_signature(text: str) -> Optional[str]:
+    """A signature people quoted ('signed "X"') is taken word for word, never paraphrased by a model."""
+    m = re.search(r"sign(?:ed|ature)[^\"“”'\n]{0,30}[\"“]([^\"”\n]{3,60})[\"”]", text, re.I)
+    return m.group(1).strip().rstrip(".") if m else None
+
+
 def _guess_channel(text: str) -> Optional[str]:
     m = re.search(r"(#[a-z0-9][a-z0-9_-]+)", text)
     return m.group(1) if m else None
@@ -183,7 +189,7 @@ async def synthesize_mold(view: dict, pages: dict, answers: list) -> dict:
         "approval": {"limit": float(limit), "inclusive": bool(ap.get("inclusive", False)), "channel": channel,
                      "applies_to": ap.get("applies_to") or ["refund", "credit"],
                      "source": ap.get("source") or "pattern"},
-        "reply": {"signature": reply.get("signature") or f"{client or 'Customer'} Support",
+        "reply": {"signature": _guess_signature(all_text) or reply.get("signature") or f"{client or 'Customer'} Support",
                   "style": reply.get("style") or "plain and short; name the rule", "source": reply.get("source") or "default"},
         "rule_roles": {k: v for k, v in roles.items() if v in ids},
         "documents": [policy_text(pages)[:8000]] if pages else [],

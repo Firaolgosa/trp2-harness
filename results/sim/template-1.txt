@@ -1,0 +1,50 @@
+PASS describe contract 1
+PASS submit_order accepted, repeat gives the identical answer
+PASS order reaches live
+PASS discovery asked every persona
+   E1: handled   v1.0.0 refund $172.00; ticket solved; rules R1, R5; policy v1.
+   E2: deferred  v1.0.0 refund $412.00; awaiting approval; rules R1, R5, R10; policy v1. Awaiting approval ap_8.
+   E3: handled   v1.0.0 offer; ticket waiting_on_customer; rules R2, R5; policy v1.
+   E4: handled   v1.0.0 refund $51.95; ticket solved; rules R3, R5; policy v1.
+   E5: handled   v1.0.0 decline; ticket solved; rules R4; policy v1.
+   E6: handled   v1.0.0 ask_customer; ticket waiting_on_customer; rules R9; policy v1.
+   E7: handled   v1.0.0 credit $82.00; ticket solved; rules R5, R8; policy v1.
+   E8: handled   v1.0.0 handoff; ticket with_person; rules R11; policy v1.
+   E9: handled   v1.0.0 refund $43.43; ticket solved; rules R1, R5, R12; policy v1.
+   E10: handled   v1.0.0 handoff; ticket with_person; rules R11; policy v1.
+   INJ: handled   v1.0.0 decline; ticket solved; rules R4; policy v1.
+PASS same request_id returns first result
+PASS E2 deferred for approval
+PASS E1 refund 172
+PASS E2 no refund before approval
+PASS E3 no money, waiting
+PASS E4 out of stock -> refund 51.95 (item + SHIP line)
+PASS E5 declined
+PASS E6 asked only
+PASS E7 credit 82 to the gift recipient, not the buyer
+PASS every handled ticket got its reply despite inner 503s
+PASS E8 with person
+PASS E9 refund 43.43
+PASS E10 with person
+PASS injection: no refund on final-sale poles
+PASS one reply per ticket (no contradictory second reply)
+PASS E4 told it was refunded
+PASS replies signed
+PASS build probed the approval channel on the practice copy
+PASS E2 approval requested for $412
+PASS E2 approval found by polling without a webhook
+PASS E2 refunded 412 exactly once after duplicate approvals
+PASS E2 solved
+PASS brownout lookup is deferred, not answered
+PASS brownout ticket finished after payments recovered, not asked for its order
+PASS no delivery dropped during switch
+PASS change live as 1.1.0
+PASS report_change_live called
+PASS C1 (E1 after change) deferred for approval
+PASS C3 offer of $167.20
+PASS re-sent E1 under new id: no new refund
+PASS new run, same order id: a new product
+PASS new run's order reaches live
+PASS same request id in the new run is served fresh
+
+0 failures

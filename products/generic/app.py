@@ -43,8 +43,9 @@ Work it out before deciding, in "steps":
     waived only where the rule's own words waive it (e.g. our error).
  6. Choose the outcome the rules give. If the rules allow exactly one remedy, apply it now even if the customer
     asked for something else (say why). If they allow more than one (e.g. credit OR exchange) and the customer
-    has not chosen among them, outcome "offer": state each option with its exact amount, moves [],
-    ticket_status "waiting_on_customer". Never pick between allowed remedies for the customer.
+    has not chosen among them, outcome "offer": moves [], ticket_status "waiting_on_customer", and list
+    each option in "options" in the same form as moves (kind, line_id, base, adjustments); code computes and
+    states the amounts, so do not write amounts in the reply. Never pick between allowed remedies for the customer.
  7. If the rules say to offer a replacement first, outcome "replacement"
     with a replacement move for each affected line. If the rules say to offer a choice, outcome "offer".
 Output exactly this JSON:
@@ -55,6 +56,7 @@ Output exactly this JSON:
             "base": number (what the line is worth before fees: paid, or the rule's share),
             "adjustments": [{"rule": "R<n>", "amount": number, negative for a fee or deduction, positive for a bonus}]}],
  Every fee, deduction or bonus that applies goes in "adjustments" of the move it applies to; code adds them up.
+ "options": [same form as moves; only for outcome "offer"],
  "ticket_status": "solved"|"waiting_on_customer"|"with_person",
  "reply": "a short plain reply to the customer, no signature; name each rule you apply in the policy's own words (e.g. 'final sale', 'store credit'), state amounts",
  "note": "one line for the internal note: the facts and arithmetic behind the decision"}

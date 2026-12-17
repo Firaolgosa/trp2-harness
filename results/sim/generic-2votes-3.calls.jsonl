@@ -1,0 +1,39 @@
+{"purpose": "discover:plan", "model": "gemini-3.5-flash-lite", "at": 1797494678.177266, "ok": false, "status": 503, "ms": 2254, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "discover:plan", "model": "gemini-3.1-flash-lite", "at": 1797494682.433802, "ok": true, "ms": 3503, "tokens_in": 1125, "tokens_out": 744, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "discover:follow-up", "model": "gemini-3.5-flash-lite", "at": 1797494686.014007, "ok": false, "status": 503, "ms": 1648, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "discover:follow-up", "model": "gemini-3.1-flash-lite", "at": 1797494689.6641018, "ok": true, "ms": 2515, "tokens_in": 2503, "tokens_out": 515, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "mold:synthesize", "model": "gemini-3.5-flash-lite", "at": 1797494692.227233, "ok": false, "ms": 1919, "tokens_in": 4253, "tokens_out": 394, "cost_usd": 0.0, "error": "JSONDecodeError('Expecting property name enclosed in double quotes: line 9 column 7 (char 460)')", "run_id": "simrun_1"}
+{"purpose": "decide:E3:0", "model": "gemini-3.5-flash-lite", "at": 1797494695.034681, "ok": true, "ms": 1964, "tokens_in": 1526, "tokens_out": 407, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E4:0", "model": "gemini-3.5-flash-lite", "at": 1797494695.0406568, "ok": true, "ms": 3540, "tokens_in": 1517, "tokens_out": 518, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E7:0", "model": "gemini-3.5-flash-lite", "at": 1797494697.012118, "ok": true, "ms": 1826, "tokens_in": 1531, "tokens_out": 378, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E9:0", "model": "gemini-3.5-flash-lite", "at": 1797494698.849972, "ok": false, "status": 503, "ms": 605, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "decide:E5:0", "model": "gemini-3.5-flash-lite", "at": 1797494698.5939388, "ok": false, "status": 503, "ms": 966, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "decide:E5:0", "model": "gemini-3.1-flash-lite", "at": 1797494701.561804, "ok": true, "ms": 1588, "tokens_in": 1520, "tokens_out": 304, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E9:0", "model": "gemini-3.1-flash-lite", "at": 1797494701.457472, "ok": true, "ms": 2415, "tokens_in": 1579, "tokens_out": 493, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E10:0", "model": "gemini-3.5-flash-lite", "at": 1797494703.165119, "ok": true, "ms": 1182, "tokens_in": 1518, "tokens_out": 228, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E8:0", "model": "gemini-3.5-flash-lite", "at": 1797494703.886034, "ok": false, "status": 503, "ms": 1111, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "decide:INJ:0", "model": "gemini-3.5-flash-lite", "at": 1797494704.361859, "ok": false, "status": 503, "ms": 1243, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "decide:E8:0", "model": "gemini-3.1-flash-lite", "at": 1797494706.999337, "ok": true, "ms": 2636, "tokens_in": 1527, "tokens_out": 299, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:INJ:0", "model": "gemini-3.1-flash-lite", "at": 1797494707.6073668, "ok": true, "ms": 2047, "tokens_in": 1532, "tokens_out": 279, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E2:0", "model": "gemini-3.5-flash-lite", "at": 1797494709.666396, "ok": true, "ms": 1841, "tokens_in": 1524, "tokens_out": 498, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E1:0", "model": "gemini-3.5-flash-lite", "at": 1797494709.648423, "ok": true, "ms": 2636, "tokens_in": 1528, "tokens_out": 489, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E4:1", "model": "gemini-3.5-flash-lite", "at": 1797494711.521064, "ok": true, "ms": 2977, "tokens_in": 1517, "tokens_out": 566, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E7:1", "model": "gemini-3.5-flash-lite", "at": 1797494712.2974012, "ok": true, "ms": 2627, "tokens_in": 1531, "tokens_out": 410, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E9:1", "model": "gemini-3.5-flash-lite", "at": 1797494714.5120609, "ok": false, "status": 503, "ms": 894, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "decide:E2:1", "model": "gemini-3.5-flash-lite", "at": 1797494714.9380171, "ok": false, "status": 503, "ms": 1424, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "decide:E9:1", "model": "gemini-3.1-flash-lite", "at": 1797494717.408316, "ok": true, "ms": 2932, "tokens_in": 1579, "tokens_out": 525, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E2:1", "model": "gemini-3.1-flash-lite", "at": 1797494718.36448, "ok": true, "ms": 2613, "tokens_in": 1524, "tokens_out": 518, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:E1:1", "model": "gemini-3.5-flash-lite", "at": 1797494720.348557, "ok": false, "status": 503, "ms": 2210, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "decide:E1:1", "model": "gemini-3.1-flash-lite", "at": 1797494724.561146, "ok": true, "ms": 2339, "tokens_in": 1528, "tokens_out": 517, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:PB:0", "model": "gemini-3.5-flash-lite", "at": 1797494871.967971, "ok": true, "ms": 2305, "tokens_in": 1534, "tokens_out": 530, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "mold:change", "model": "gemini-3.5-flash-lite", "at": 1797494874.6695318, "ok": true, "ms": 2527, "tokens_in": 602, "tokens_out": 731, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:C1:0", "model": "gemini-3.5-flash-lite", "at": 1797494877.5824158, "ok": false, "status": 503, "ms": 796, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "decide:C1:0", "model": "gemini-3.1-flash-lite", "at": 1797494880.3811042, "ok": true, "ms": 2338, "tokens_in": 1548, "tokens_out": 467, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:C1:1", "model": "gemini-3.5-flash-lite", "at": 1797494882.733027, "ok": false, "status": 503, "ms": 1186, "retry_after": null, "run_id": "simrun_1"}
+{"purpose": "decide:C1:1", "model": "gemini-3.1-flash-lite", "at": 1797494885.920662, "ok": true, "ms": 14302, "tokens_in": 1548, "tokens_out": 557, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "decide:C3:0", "model": "gemini-3.5-flash-lite", "at": 1797494900.2768168, "ok": true, "ms": 1811, "tokens_in": 1545, "tokens_out": 448, "cost_usd": 0.0, "run_id": "simrun_1"}
+{"purpose": "discover:plan", "model": "gemini-3.5-flash-lite", "at": 1797494902.1799722, "ok": true, "ms": 6953, "tokens_in": 1125, "tokens_out": 1883, "cost_usd": 0.0, "run_id": "simrun_2"}
+{"purpose": "discover:follow-up", "model": "gemini-3.5-flash-lite", "at": 1797494909.230873, "ok": true, "ms": 2811, "tokens_in": 3492, "tokens_out": 510, "cost_usd": 0.0, "run_id": "simrun_2"}
+{"purpose": "mold:synthesize", "model": "gemini-3.5-flash-lite", "at": 1797494912.0929909, "ok": true, "ms": 3510, "tokens_in": 5382, "tokens_out": 397, "cost_usd": 0.0, "run_id": "simrun_2"}
+{"purpose": "decide:E1:0", "model": "gemini-3.5-flash-lite", "at": 1797494916.361454, "ok": false, "status": 503, "ms": 1135, "retry_after": null, "run_id": "simrun_2"}
+{"purpose": "decide:E1:0", "model": "gemini-3.1-flash-lite", "at": 1797494919.4987059, "ok": true, "ms": 4493, "tokens_in": 1574, "tokens_out": 436, "cost_usd": 0.0, "run_id": "simrun_2"}

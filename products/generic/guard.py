@@ -66,6 +66,20 @@ def reply_text(body: str, rules: List[str], signature: str) -> str:
     return f"{body}{tail}\n\n{signature}"
 
 
+def _option_text(options, order, limits, rules) -> str:
+    """Offer amounts are computed by code (same caps and sums as real moves), never written by the model."""
+    if not options or order is None:
+        return ""
+    trial = guard({"outcome": "credit", "rules": list(rules), "moves": options}, order, "", limits)
+    names = {"refund": "a refund of", "credit": "store credit of"}
+    parts = [f"{names[m.kind]} ${m.amount}" for m in trial.moves if m.kind in names]
+    parts += sorted({f"an {m.kind}" if m.kind[0] in "ae" else f"a {m.kind}" for m in trial.moves if m.kind not in names and m.kind != "label"})
+    for r in trial.rules:
+        if r not in rules:
+            rules.append(r)
+    return ("Your options: " + "; or ".join(parts) + ".") if parts else ""
+
+
 def guard(proposal: dict, order: Optional[Order], text: str, limits: Limits) -> Decision:
     """Turn a model's proposal into a Decision that cannot break the hard rules."""
     p = proposal if isinstance(proposal, dict) else {}
@@ -94,6 +108,8 @@ def guard(proposal: dict, order: Optional[Order], text: str, limits: Limits) -> 
         outcome = "handoff"
         if limits.handoff_rule and limits.handoff_rule not in rules:
             rules = rules + [limits.handoff_rule]
+    if outcome == "offer":
+        body = (body.rstrip() + " " + _option_text(p.get("options"), order, limits, rules)).strip()
     if outcome in ("handoff", "ask_customer", "decline", "offer"):
         status = STATUS_FOR.get(outcome, "solved")
         if outcome == "handoff" and not body:

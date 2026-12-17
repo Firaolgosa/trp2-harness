@@ -134,6 +134,13 @@ async def discover(f, oid, order, fw: World) -> dict:
             await ask(q["persona"], q["question"])
         for q in await generic.plan_follow_ups(brief, people, answers, asked, generic.MAX_QUESTIONS - asked_n):
             await ask(q["persona"], q["question"])
+        # Budget left (the model planned few follow-ups): ask everyone the standard battery, round robin.
+        ids = [p.get("id") or p.get("persona_id") for p in people]
+        for q in generic.FALLBACK_QUESTIONS:
+            for pid in ids:
+                if asked_n < generic.MAX_QUESTIONS and q.lower() not in asked and \
+                        not any(a["persona"] == pid and a["question"] == q for a in answers):
+                    await ask(pid, q)
         harness_name = "model-planned-questions"
     used = llm.usage_since(usage0)
     ledger.stage(order.get("product_id"), "discover", harness=harness_name, model=used["model"],

@@ -123,6 +123,17 @@ class Agreement(unittest.TestCase):
         self.assertEqual(signature(a), signature(b)); self.assertNotEqual(signature(a), signature(c))
 
 
+class Offers(unittest.TestCase):
+    def test_offer_amounts_computed_by_code_and_nothing_moves(self):
+        d = guard({"outcome": "offer", "rules": ["R2"], "reply": "You can choose.",
+                   "options": [{"kind": "credit", "line_id": "L1", "base": 160,
+                                "adjustments": [{"rule": "R5", "amount": -8}, {"rule": "R2", "amount": 15.20}]},
+                               {"kind": "exchange", "line_id": "L1"}]}, order(), "x", LIM)
+        self.assertEqual((d.outcome, d.moves, d.ticket_status), ("offer", [], "waiting_on_customer"))
+        self.assertIn("store credit of $167.20", d.reply); self.assertIn("an exchange", d.reply)
+        self.assertIn("R5", d.rules)
+
+
 class Approval(unittest.TestCase):
     def test_exactly_limit_does_not_wait(self):
         d = guard({"outcome": "refund", "moves": [{"kind": "refund", "line_id": "L2", "amount": 250}]}, order(), "x", LIM)

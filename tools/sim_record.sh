@@ -17,8 +17,9 @@ json.dump({"world_calls": len(ms), "median_ms": statistics.median(ms), "p95_ms":
 PY
   rm -rf $D
 }
-rec template-1
-rec template-session-per-call WORLD_SESSION_PER_CALL=1
-for i in 1 2 3; do rec generic-2votes-$i HARNESS_ROUTE=generic SIM_LLM=1; done
-rec generic-1vote-1 HARNESS_ROUTE=generic SIM_LLM=1 DECIDE_VOTES=1
+[ -n "$ONLY_FIX" ] || rec template-1
+[ -n "$ONLY_FIX" ] || rec template-session-per-call WORLD_SESSION_PER_CALL=1
+[ -n "$ONLY_FIX" ] || for i in 1 2 3; do rec generic-2votes-$i HARNESS_ROUTE=generic SIM_LLM=1; done
+[ -z "$ONLY_FIX" ] || for i in 1 2; do rec generic-2votes-offerfix-$i HARNESS_ROUTE=generic SIM_LLM=1; done
+[ -n "$ONLY_FIX" ] || rec generic-1vote-1 HARNESS_ROUTE=generic SIM_LLM=1 DECIDE_VOTES=1
 echo done
