@@ -153,6 +153,19 @@ async def main():
     check("E2 refunded 412 exactly once after duplicate approvals", len(e2) == 1 and e2[0]["amount"] == 412.0, (c1, c2, c3, e2))
     check("E2 solved", s["status"].get("E2") == "solved")
 
+    # ---- payments brownout during the order lookup: defer and retry, never ask for an order we have
+    T["PB"] = ticket("PB", "Rain jacket, tags on, wrong size, refund please. Order 1001.", "e1@x.com", "1001")
+    await w.call("_sim_set", tickets={"PB": T["PB"]}, payments_down=30)
+    rpb = await send("r_PB", "PB")
+    check("brownout lookup is deferred, not answered", rpb["status"] == "deferred", rpb)
+    for _ in range(60):
+        s = await w.call("_sim_state")
+        if s["status"].get("PB"):
+            break
+        await asyncio.sleep(2)
+    check("brownout ticket finished after payments recovered, not asked for its order",
+          s["status"].get("PB") not in (None, "waiting_on_customer"), (s["status"].get("PB"), s["replies"].get("PB")))
+
     # ---- change order while traffic continues
     T["C1"] = ticket("C1", "Rain jacket, tags on, wrong size, refund please.", "e12@x.com", "1012", created=NOW2)
     T["C3"] = ticket("C3", "Hiking boots unworn, want a refund.", "e13@x.com", "1013", created=NOW2)

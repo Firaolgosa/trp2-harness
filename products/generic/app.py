@@ -7,7 +7,7 @@ The harness writes mold.json from discovery (the client's people and written pol
   - passes every proposal through guard.py, which no model output can get past.
 If the model is unavailable the ticket goes to a person: slower, never unsafe.
 """
-import asyncio, contextvars, json, logging, os
+import asyncio, json, logging, os
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -16,7 +16,7 @@ from typing import Optional
 
 from harness import llm
 
-from .desk import RefundDesk
+from .desk import FINAL_TRY, RefundDesk
 from .engine import Decision, MoneyMove, Order
 from .guard import Limits, guard, signature
 
@@ -99,9 +99,6 @@ class ModelUnavailable(RuntimeError):
     pass
 
 
-FINAL_TRY = contextvars.ContextVar("final_try", default=False)   # per request, not per desk
-
-
 class MoldDesk(RefundDesk):
     product = "generic"
 
@@ -115,10 +112,6 @@ class MoldDesk(RefundDesk):
 
     def policy_for(self, handled_at):
         return self.policy
-
-    async def handle(self, args):
-        FINAL_TRY.set(bool(args.get("_final_try")))
-        return await super().handle(args)
 
     async def read_facts(self, tid, text, order, returns_90d, now, policy):
         return SimpleNamespace(replacement_unavailable=False, returns_90d=returns_90d), {"source": "mold"}

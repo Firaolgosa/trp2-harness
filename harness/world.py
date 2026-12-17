@@ -34,7 +34,7 @@ ALIASES = {
     "question": ["question", "text"],
 }
 
-RETRYABLE = ("503", "unavailable", "timeout", "temporar", "try again", "rate")
+RETRYABLE = ("503", "502", "504", "unavailable", "timeout", "temporar", "try again", "rate", "brownout", "overload", "busy")
 
 
 def _parse(result) -> Any:

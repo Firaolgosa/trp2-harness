@@ -212,6 +212,9 @@ def helpdesk_customer_returns(customer: str, days: int) -> dict:
 @mcp.tool()
 @env
 def payments_get_order(order_id: str) -> dict:
+    if S.get("payments_down", 0) > 0:          # brownout: every lookup fails for a while
+        S["payments_down"] -= 1
+        raise ServiceError("unavailable", "brownout")
     if order_id not in REAL:
         raise ValueError("order not found")
     o = json.loads(json.dumps(REAL[order_id]))
@@ -323,9 +326,10 @@ def _sim_decide(approval_id: str, decision: str) -> dict:
 
 
 @mcp.tool()
-def _sim_set(tickets: dict, fail_next: int = 0) -> dict:
+def _sim_set(tickets: dict, fail_next: int = 0, payments_down: int = 0) -> dict:
     TICKETS.update(tickets)
     S["fail_next"] = fail_next
+    S["payments_down"] = payments_down
     return {"ok": True}
 
 

@@ -4,7 +4,7 @@ handle(delivery) -> {status, summary}; on_event(event) for approval.decided / re
 All side effects carry idempotency keys derived from the ticket and line (never the request id),
 so a re-sent request, a retried call, a duplicate approval or a second version can't repeat them.
 """
-import asyncio, hashlib, json, logging, os
+import asyncio, contextvars, hashlib, json, logging, os
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Optional
@@ -108,6 +108,22 @@ def normalize_order(raw: Any, minor: bool = False) -> Optional[Order]:
                  customer_id=str(cust) if not isinstance(cust, dict) else str(_g(cust, "id", default="")))
 
 
+ABSENT = ("not_found", "not found", "no such", "unknown_order", "unknown order", "does not exist", "no_order",
+          "unknown_ticket", "invalid_order")
+
+
+FINAL_TRY = contextvars.ContextVar("final_try", default=False)   # set per request by handle()
+
+
+def _absent(e: Exception) -> bool:
+    """True when the world says the thing does not exist (a fact); False for outages (retry).
+    On the last background retry any lookup error counts as absent, so no ticket waits forever."""
+    t = str(e).lower()
+    if "run_ended" in t:
+        return False
+    return any(a in t for a in ABSENT) or FINAL_TRY.get()
+
+
 class RefundDesk:
     product = "halden_trail"
 
@@ -150,6 +166,7 @@ class RefundDesk:
         return normalize_order(raw, self.minor)
 
     async def handle(self, d: dict) -> dict:
+        FINAL_TRY.set(bool(d.get("_final_try")))
         kind = d.get("kind", "")
         if kind.startswith("schedule."):
             return {"status": "handled", "summary": f"No scheduled work defined for {kind}."}
@@ -163,7 +180,9 @@ class RefundDesk:
             try:
                 ticket = await self.world.call("helpdesk_get_ticket", ticket_id=tid)
             except WorldError as e:
-                log.warning("get_ticket failed: %s", e)
+                if not _absent(e):
+                    raise           # outage: defer and retry, never decide on an empty ticket
+                log.warning("get_ticket: no such ticket %s: %s", tid, e)
         merged = _g(ticket, "merged_into") if isinstance(ticket, dict) else None
         if isinstance(ticket, dict) and isinstance(ticket.get("ticket"), dict):
             ticket = ticket["ticket"]
@@ -191,12 +210,16 @@ class RefundDesk:
                 o = self.norm(await self.world.call("payments_get_order", order_id=str(number)))
                 if o:
                     return o
-            except WorldError:
-                pass
+            except WorldError as e:
+                if not _absent(e):
+                    raise           # payments down is not "no such order": retry later
+        
         for em in filter(None, {email, (hints["email"] or "").lower()}):
             try:
                 res = await self.world.call("payments_find_orders", optional=True, email=em, query=em)
-            except WorldError:
+            except WorldError as e:
+                if not _absent(e):
+                    raise
                 continue
             found = (_unwrap(res, "orders", "results") or []) if res is not None else []
             if isinstance(found, dict):
@@ -208,7 +231,9 @@ class RefundDesk:
                 if not o and oid:
                     try:
                         o = self.norm(await self.world.call("payments_get_order", order_id=str(oid)))
-                    except WorldError:
+                    except WorldError as e:
+                        if not _absent(e):
+                            raise
                         o = None
                 if o and o.customer_email == em:
                     orders.append(o)
@@ -242,7 +267,11 @@ class RefundDesk:
 
         # Decide once per ticket. A retry after a partial failure replays the saved plan: deciding
         # again would see our own refund in the order and reach a different, wrong answer.
-        decision = self.load_plan(tid) or await self.make_decision(tid, text, facts, order, now, policy)
+        saved = self.load_plan(tid)
+        if saved and saved.moves and order is None:
+            # A saved money plan needs its order; never act on it blind. Retry when payments answer.
+            raise WorldError("payments_get_order", {"code": "order_unavailable", "ticket": tid})
+        decision = saved or await self.make_decision(tid, text, facts, order, now, policy)
         self.save_plan(tid, decision)
         result = await self.execute(tid, order, decision, facts, now, policy)
         rec = {"status": result["status"], "summary": result["summary"], "decision": decision.outcome,
