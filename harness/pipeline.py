@@ -5,12 +5,22 @@ Each stage is written to the ledger; every release commit lands in the product's
 """
 import asyncio, importlib.util, json, logging, os, shutil, subprocess, sys, tempfile, time
 
-from . import ledger
+from . import generic, ledger, llm
 from .world import World, WorldError
 
 log = logging.getLogger("pipeline")
 
-TEMPLATE = "halden_trail"
+TEMPLATE = "halden_trail"          # the hand-built template; other clients take the generic path
+KNOWN_TEMPLATES = {"halden-trail": "halden_trail"}
+
+
+def choose_route(view) -> str:
+    """Routing: a scenario we have a tested template for uses it; anything else is generic.
+    HARNESS_ROUTE=generic forces the generic path (used to measure it on Halden)."""
+    if os.environ.get("HARNESS_ROUTE") == "generic":
+        return "generic"
+    sid = ((view or {}).get("scenario") or {}).get("id", "") if isinstance(view, dict) else ""
+    return KNOWN_TEMPLATES.get(sid, "generic")
 HARNESS_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKSPACE = os.path.abspath(os.environ.get("SIMHOURS_WORKDIR") or "workspace")   # data lives in cwd
 
@@ -100,36 +110,60 @@ async def discover(f, oid, order, fw: World) -> dict:
     if pages:
         with open(os.path.join("conversations", f"{oid}.policy.json"), "w") as fh:
             json.dump(pages, fh, indent=2, default=str)
-    answers, asked = [], 0
-    for p in people:
-        pid = p.get("id") or p.get("persona_id")
-        qs = list(HALDEN_QUESTIONS.get(pid, GENERIC_QUESTIONS) if TEMPLATE == "halden_trail" else GENERIC_QUESTIONS)
-        qs += [q for q in (p.get("suggested_questions") or []) if isinstance(q, str) and q not in qs]
-        for q in qs:
-            if asked >= 55:                      # Sim Hours allows 60 per order; keep a margin
-                break
-            asked += 1
-            try:
-                a = await fw.call("ask_person", persona_id=pid, question=q[:500])
-            except Exception as e:
-                a = f"(no answer: {e})"
-            ans = a.get("reply", a.get("answer", a)) if isinstance(a, dict) else a
-            ledger.conversation(oid, pid, q, ans)
-            answers.append({"persona": pid, "role": p.get("role"), "question": q, "answer": ans})
-    ledger.stage(order.get("product_id"), "discover", harness="scripted-questions", model="none",
+    route = choose_route(view)
+    roles = {(p.get("id") or p.get("persona_id")): p.get("role") for p in people}
+    answers, asked_n = [], 0
+
+    async def ask(pid, q):
+        nonlocal asked_n
+        if asked_n >= generic.MAX_QUESTIONS:
+            return
+        asked_n += 1
+        try:
+            a = await fw.call("ask_person", persona_id=pid, question=q[:500])
+        except Exception as e:
+            a = f"(no answer: {e})"
+        ans = a.get("reply", a.get("answer", a)) if isinstance(a, dict) else a
+        ledger.conversation(oid, pid, q, ans)
+        answers.append({"persona": pid, "role": roles.get(pid), "question": q, "answer": ans})
+
+    usage0 = llm.usage_snapshot()
+    if route == "halden_trail":
+        for p in people:
+            pid = p.get("id") or p.get("persona_id")
+            qs = list(HALDEN_QUESTIONS.get(pid, GENERIC_QUESTIONS))
+            qs += [q for q in (p.get("suggested_questions") or []) if isinstance(q, str) and q not in qs]
+            for q in qs:
+                await ask(pid, q)
+        harness_name = "scripted-questions"
+    else:
+        brief = (view.get("scenario") or {}).get("instruction_md", "")
+        asked = set()
+        for q in await generic.plan_questions(brief, people, pages, asked):
+            await ask(q["persona"], q["question"])
+        for q in await generic.plan_follow_ups(brief, people, answers, asked, generic.MAX_QUESTIONS - asked_n):
+            await ask(q["persona"], q["question"])
+        harness_name = "model-planned-questions"
+    used = llm.usage_since(usage0)
+    ledger.stage(order.get("product_id"), "discover", harness=harness_name, model=used["model"],
+                 tokens_in=used["tokens_in"], tokens_out=used["tokens_out"], cost_usd=used["cost_usd"],
                  outcome=f"{len(answers)} answers", started=t0, order_id=oid, run_id=order.get("run_id"))
-    return {"view": view, "answers": answers}
+    return {"view": view, "answers": answers, "pages": pages, "route": route}
 
 
 APPROVAL_CHANNELS = ["#refund-approvals", "refund-approvals", "#approvals", "approvals", "#finance", "finance"]
 
 
-async def probe_approval_channel(fw: World, run_id) -> str:
+async def probe_approval_channel(fw: World, run_id, first=None) -> str:
     """Find the approval channel's real name on the practice copy before going live."""
     await fw.list_tools()
     if not fw.has("teamchat_request_approval"):
         return None
-    for ch in APPROVAL_CHANNELS:
+    cands = []
+    if first:
+        bare = first.lstrip("#")
+        cands += [first, bare, "#" + bare]
+    for ch in list(dict.fromkeys(cands + APPROVAL_CHANNELS)):
         try:
             await fw.call("teamchat_request_approval", attempts=2, channel=ch, subject="Build check: approval channel",
                           amount=0, reason="Harness build check on the practice copy; please ignore.",
@@ -168,18 +202,24 @@ def write_mold(repo, order, discovery, config):
         json.dump(mold, fh, indent=2, default=str)
 
 
-def build_repo(pid, version, config, issue_title, run_id, order, discovery=None) -> (str, str):
+def build_repo(pid, version, config, issue_title, run_id, order, discovery=None, route=TEMPLATE,
+               mold=None) -> (str, str):
     repo = os.path.join(WORKSPACE, "products", pid)
     os.makedirs(repo, exist_ok=True)
     if not os.path.exists(os.path.join(repo, ".git")):
         _git(repo, "init", "-q", "-b", "main")
-    src = os.path.join(HARNESS_ROOT, "products", TEMPLATE)
+    src = os.path.join(HARNESS_ROOT, "products", route)
     for name in os.listdir(src):
         if name.endswith(".py"):
-            shutil.copy2(os.path.join(src, name), os.path.join(repo, name))
+            shutil.copy(os.path.join(src, name), os.path.join(repo, name))   # follows the shared-module links
     with open(os.path.join(repo, "release.json"), "w") as fh:
-        json.dump({**config, "version": version}, fh, indent=2)
-    if discovery is not None:
+        json.dump({**config, "version": version, "route": route}, fh, indent=2)
+    if mold is not None:       # generic path: the mold is the app's rule book
+        mold = {**mold, "sources": {"conversation": f"conversations/{order['order_id']}.jsonl",
+                                    "order": order["order_id"], "run": run_id}}
+        with open(os.path.join(repo, "mold.json"), "w") as fh:
+            json.dump(mold, fh, indent=2, default=str)
+    elif discovery is not None:
         write_mold(repo, order, discovery, config)
     os.makedirs(os.path.join(repo, "issues"), exist_ok=True)
     n = len(os.listdir(os.path.join(repo, "issues"))) + 1
@@ -198,16 +238,16 @@ def build_repo(pid, version, config, issue_title, run_id, order, discovery=None)
     return repo, sha
 
 
-def gate(pid, version, repo) -> (bool, str):
+def gate(pid, version, repo, route=TEMPLATE) -> (bool, str):
     """Run the holdout checks (checks/<template>, never copied into the product repo) on the built code."""
     tmp = tempfile.mkdtemp(prefix="gate-")
     os.makedirs(os.path.join(tmp, "products"))
     open(os.path.join(tmp, "products", "__init__.py"), "w").close()
-    os.symlink(repo, os.path.join(tmp, "products", TEMPLATE))
+    os.symlink(repo, os.path.join(tmp, "products", route))
     shutil.copytree(os.path.join(HARNESS_ROOT, "checks"), os.path.join(tmp, "checks"))
-    env = {**os.environ, "PYTHONPATH": f"{tmp}:{HARNESS_ROOT}"}
-    p = subprocess.run([sys.executable, "-m", "unittest", f"checks.{TEMPLATE}.test_examples"], cwd=tmp, env=env,
-                       capture_output=True, text=True, timeout=300)
+    env = {**os.environ, "PYTHONPATH": f"{tmp}:{HARNESS_ROOT}", "PRODUCT_REPO": repo}
+    p = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", f"checks/{route}", "-t", "."], cwd=tmp,
+                       env=env, capture_output=True, text=True, timeout=300)
     shutil.rmtree(tmp, ignore_errors=True)
     passed = p.returncode == 0
     report = (p.stderr or p.stdout)[-1500:]
@@ -263,24 +303,39 @@ async def run_new_product(f, oid, order):
     pid, run_id = order["product_id"], order.get("run_id")
     fw = _world(order)
     discovery = await discover(f, oid, order, fw)
+    route = discovery["route"]
+    f.store.put("route", pid, route)
 
     f._set(oid, state="building", stage="implement")
+    mold = None
+    if route == "generic":
+        t0, u0 = time.time(), llm.usage_snapshot()
+        mold = await generic.synthesize_mold(discovery["view"], discovery["pages"], discovery["answers"])
+        used = llm.usage_since(u0)
+        with open(os.path.join("conversations", f"{oid}.mold.json"), "w") as fh:
+            json.dump(mold, fh, indent=2, default=str)
+        ledger.stage(pid, "mold", harness="mold-writer", model=used["model"], tokens_in=used["tokens_in"],
+                     tokens_out=used["tokens_out"], cost_usd=used["cost_usd"],
+                     outcome=f"{len(mold['rules'])} rules, {len(mold['defaults'])} defaults", started=t0,
+                     order_id=oid, run_id=run_id)
     t0 = time.time()
-    config = {"policy": "1"}
+    config = {"policy": "1"} if route != "generic" else {}
     try:
-        ch = await probe_approval_channel(fw, run_id)
+        ch = await probe_approval_channel(fw, run_id, first=(mold or {}).get("approval", {}).get("channel"))
     except Exception as e:
         log.warning("approval channel probe failed: %r", e); ch = None
     if ch:
         config["approval_channel"] = ch
         f.store.put("approval_channel", pid, ch)
-    repo, sha = await asyncio.to_thread(build_repo, pid, "1.0.0", config, "Build refund desk v1.0.0", run_id, order, discovery)
-    ledger.stage(pid, "implement", harness="template-builder", model="none", outcome="ok", started=t0,
+    builder = "template-builder" if route != "generic" else "mold-builder"
+    repo, sha = await asyncio.to_thread(build_repo, pid, "1.0.0", config, f"Build {route} desk v1.0.0", run_id,
+                                        order, discovery, route, mold)
+    ledger.stage(pid, "implement", harness=builder, model="none", outcome="ok", started=t0,
                  commit=sha, order_id=oid, run_id=run_id)
 
     f._set(oid, state="testing", stage="evaluate")
     t0 = time.time()
-    passed, report = await asyncio.to_thread(gate, pid, "1.0.0", repo)
+    passed, report = await asyncio.to_thread(gate, pid, "1.0.0", repo, route)
     ledger.stage(pid, "evaluate", harness="holdout-checks", model="none", outcome="pass" if passed else "fail",
                  started=t0, commit=sha, order_id=oid, run_id=run_id, detail=report[-300:])
     if not passed:
@@ -304,16 +359,30 @@ async def run_change(f, oid, order):
 
     f._set(oid, state="building", stage="implement", product_id=pid)
     t0 = time.time()
-    config = {"policy": "2", "prior_policy": "1", "effective_from": order.get("virtual_now")}
+    route = f.store.get("route", pid) or TEMPLATE
+    mold, builder, used = None, "template-builder", {"model": "none", "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0}
+    if route == "generic":
+        u0 = llm.usage_snapshot()
+        with open(os.path.join(WORKSPACE, "products", pid, "mold.json")) as fh:
+            old_mold = json.load(fh)
+        mold, change = await generic.apply_change(old_mold, order.get("request_text") or "")
+        used, builder = llm.usage_since(u0), "mold-builder"
+        with open(os.path.join("conversations", f"{oid}.mold.json"), "w") as fh:
+            json.dump({"change": change, "mold": mold}, fh, indent=2, default=str)
+        config = {}
+    else:
+        config = {"policy": "2", "prior_policy": "1", "effective_from": order.get("virtual_now")}
     if f.store.get("approval_channel", pid):
         config["approval_channel"] = f.store.get("approval_channel", pid)
-    repo, sha = await asyncio.to_thread(build_repo, pid, version, config, f"Change order: holiday policy v{version}", run_id, order)
-    ledger.stage(pid, "implement", harness="template-builder", model="none", outcome="ok", started=t0,
+    repo, sha = await asyncio.to_thread(build_repo, pid, version, config, f"Change order v{version}: "
+                                        f"{(order.get('request_text') or '')[:60]}", run_id, order, None, route, mold)
+    ledger.stage(pid, "implement", harness=builder, model=used["model"], tokens_in=used["tokens_in"],
+                 tokens_out=used["tokens_out"], cost_usd=used["cost_usd"], outcome="ok", started=t0,
                  commit=sha, order_id=oid, run_id=run_id)
 
     f._set(oid, state="testing", stage="evaluate")
     t0 = time.time()
-    passed, report = await asyncio.to_thread(gate, pid, version, repo)
+    passed, report = await asyncio.to_thread(gate, pid, version, repo, route)
     ledger.stage(pid, "evaluate", harness="holdout-checks", model="none", outcome="pass" if passed else "fail",
                  started=t0, commit=sha, order_id=oid, run_id=run_id, detail=report[-300:])
     if not passed:

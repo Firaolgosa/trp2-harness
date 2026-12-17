@@ -3,7 +3,7 @@
 Not the real thing: argument names are our guesses. It exists to test logic end to end
 (exactly-once, approvals, outages, change-over) before a real run.
 """
-import itertools, json, os, sys
+import itertools, os, re, json, os, sys
 from typing import Any, Optional
 
 from mcp.server.mcpserver import MCPServer
@@ -12,6 +12,7 @@ S = {"inner_503": 2, "refunds": [], "credits": [], "exchanges": [], "replacement
      "notes": {}, "status": {}, "approvals": {}, "posts": [], "idem": {}, "fail_next": 0, "built": None,
      "change_live": None, "questions": []}
 ids = itertools.count(1)
+FIX = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'halden_world.json')))
 
 ORDERS = {
     "1001": dict(order_id="1001", customer_email="e1@x.com", delivered_at="2026-12-01", shipping_fee=0,
@@ -116,17 +117,32 @@ def maybe_fail():
 @mcp.tool()
 @env
 def view() -> dict:
-    return {"run": {"phase": {"id": "order"}}, "scenario": {"id": "halden-trail"},
-            "personas": [{"id": p, "display_name": p.title(), "role": r, "suggested_questions": []} for p, r in
-                       [("rosa", "head of customer operations"), ("tomas", "finance lead"),
-                        ("ivy", "support team lead"), ("sam", "IT")]]}
+    sid = os.environ.get("SIM_SCENARIO_ID", "halden-trail")
+    return {"run": {"phase": {"id": "order"}}, "scenario": {"id": sid, "title": FIX["title"], "instruction_md": FIX["brief"]},
+            "personas": FIX["personas"]}
+
+
+@mcp.tool()
+@env
+def policy_list() -> dict:
+    return {"pages": [{"page_id": k, "title": v["page"]["title"]} for k, v in FIX["policy"].items()]}
+
+
+@mcp.tool()
+@env
+def policy_read(page_id: str) -> dict:
+    return FIX["policy"][page_id]
 
 
 @mcp.tool()
 @env
 def ask_person(persona_id: str, question: str) -> dict:
     S["questions"].append((persona_id, question))
-    return {"reply": f"({persona_id}) see the policy, rules as in the brief."}
+    # Answer like the real people did: the recorded answer whose question shares most words with this one.
+    words = set(re.findall(r"[a-z]+", question.lower())) - {"the", "a", "and", "or", "of", "to", "what", "how", "do", "is", "we", "should"}
+    best = max((a for a in FIX["answers"] if a["persona"] == persona_id),
+               key=lambda a: len(words & set(re.findall(r"[a-z]+", a["question"].lower()))), default=None)
+    return {"persona_id": persona_id, "reply": best["answer"] if best else "I can't help with that."}
 
 
 @mcp.tool()

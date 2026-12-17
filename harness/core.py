@@ -148,7 +148,7 @@ class Factory:
         for i in range(tries):
             await asyncio.sleep(10 * (i + 1))
             try:
-                await app.handle(args)
+                await app.handle({**args, "_final_try": i == tries - 1})
                 return
             except RunEnded:
                 return                                  # the run is over: stop retrying

@@ -232,7 +232,7 @@ class RefundDesk:
             except (WorldError, ValueError, TypeError):
                 pass
         policy = self.policy_for(created)
-        facts, meta = await extract(text, order, returns_90d)
+        facts, meta = await self.read_facts(tid, text, order, returns_90d, now, policy)
 
         # Consistency: the same ticket (or the same text on the same order) gets the same decision.
         sig = hashlib.sha256(f"{order.order_id if order else email}|{' '.join(text.split()).lower()}".encode()).hexdigest()[:16]
@@ -242,7 +242,7 @@ class RefundDesk:
 
         # Decide once per ticket. A retry after a partial failure replays the saved plan: deciding
         # again would see our own refund in the order and reach a different, wrong answer.
-        decision = self.load_plan(tid) or decide(facts, order, now, policy)
+        decision = self.load_plan(tid) or await self.make_decision(tid, text, facts, order, now, policy)
         self.save_plan(tid, decision)
         result = await self.execute(tid, order, decision, facts, now, policy)
         rec = {"status": result["status"], "summary": result["summary"], "decision": decision.outcome,
@@ -251,6 +251,18 @@ class RefundDesk:
         self.store.put("decided", tid, rec)
         self.store.put("decided_sig", sig, rec)
         return result
+
+    # ------------------------------------------------------------------ decision points (overridable)
+    async def read_facts(self, tid, text, order, returns_90d, now, policy):
+        """Customer text -> structured facts (model with keyword fallback)."""
+        return await extract(text, order, returns_90d)
+
+    async def make_decision(self, tid, text, facts, order, now, policy) -> Decision:
+        """Facts -> decision. Halden: pure rule code (engine.decide)."""
+        return decide(facts, order, now, policy)
+
+    async def redecide_without_replacement(self, tid, d, facts, order, now, policy) -> Decision:
+        return decide(facts, order, now, policy)
 
     # ------------------------------------------------------------------ saved plans
     def save_plan(self, tid, d: Decision, replace=False):
@@ -291,7 +303,7 @@ class RefundDesk:
                             raise
             if unavailable:
                 facts.replacement_unavailable = True
-                d = decide(facts, order, now, policy)
+                d = await self.redecide_without_replacement(tid, d, facts, order, now, policy)
                 self.save_plan(tid, d, replace=True)
                 return await self.execute(tid, order, d, facts, now, policy)
             await self.label(tid, order, free=True, line_id=next((m.line_id for m in d.moves if m.line_id), None))

@@ -106,7 +106,12 @@ async def main():
     dup = await send("r_E1", "E1")
     check("same request_id returns first result", dup == res["E1"], (dup, res["E1"]))
     check("E2 deferred for approval", res["E2"]["status"] == "deferred")
-
+    # Tickets answered "deferred" finish in the background: give them time before judging.
+    for _ in range(36):
+        s = await w.call("_sim_state")
+        if all(s["status"].get(t) for t in T if t != "E2"):
+            break
+        await asyncio.sleep(5)
     s = await w.call("_sim_state")
     refunds = {r["line_id"]: r for r in s["refunds"]}
     check("E1 refund 172", refunds.get("1001-1", {}).get("amount") == 172.0, refunds.get("1001-1"))
@@ -128,7 +133,10 @@ async def main():
     check("replies signed", all(r[-1].endswith("Halden Trail Support") for r in s["replies"].values()))
 
     check("build probed the approval channel on the practice copy", any(v["subject"] == "Build check: approval channel" for v in s["approvals"].values()), s["approvals"])
-    aid = next(a for a, v in s["approvals"].items() if v["amount"] == 412.0)
+    aid = next((a for a, v in s["approvals"].items() if v["amount"] == 412.0), None)
+    check("E2 approval requested for $412", aid is not None, s["approvals"])
+    if aid is None:
+        print(f"\n{len(fails)} failures (stopped: no E2 approval)" + ": " + ", ".join(fails)); return
     ev = {"type": "approval.decided", "timestamp": NOW1, "data": {"approval_id": aid, "amount": 412, "decision": "approved", "by": "tomas"}}
     c1, c2, c3 = await hook(pid, ev, "wh_1"), await hook(pid, ev, "wh_1"), await hook(pid, ev, "wh_2")
     s = await w.call("_sim_state")
@@ -141,7 +149,7 @@ async def main():
     T["C3"] = ticket("C3", "Hiking boots unworn, want a refund.", "e13@x.com", "1013", created=NOW2)
     await w.call("_sim_set", tickets={k: T[k] for k in ("C1", "C3")})
     change = {"order_id": "ord_2", "run_id": "simrun_1", "kind": "change", "product_id": pid, "client_name": "Halden Trail",
-              "request_text": "Holiday policy...", "world": world, "virtual_now": NOW2}
+              "request_text": "Our holiday returns policy starts now. Orders delivered from November 15 to December 31 get 45 days for a full refund; other orders keep 30. Store credit for late returns gets a 10% bonus on the credit amount, after the label fee. And finance wants to see more of the refunds: the approval limit drops to $150. Everything else stays the same.", "world": world, "virtual_now": NOW2}
     during = asyncio.gather(*[send(f"r_mid_{i}", "E5", NOW2) for i in range(5)])
     await door("submit_order", change)
     mids = await during
