@@ -103,9 +103,55 @@ class World:
     def __init__(self, url: str, token: str, log_dir: str = "logs", label: str = "app"):
         self.url, self.token, self.label = url, token, label
         self.schemas: Optional[Dict[str, dict]] = None
-        self.sem = asyncio.Semaphore(8)
+        self.sem = asyncio.Semaphore(int(os.environ.get("WORLD_CONCURRENCY", "12")))
         os.makedirs(log_dir, exist_ok=True)
         self.log_path = os.path.join(log_dir, "world_calls.jsonl")
+
+    # ---------------------------------------------------------------- persistent session
+    # One MCP session per world, opened once and kept: a fresh session per call costs three round
+    # trips (connect, initialize, call), which over a slow link pushed tickets past their budget.
+    # The session lives in its own task (its context managers must close where they opened);
+    # calls from any task share it, and a broken session is replaced on the next call.
+    async def _session(self):
+        if getattr(self, "_sess", None) is not None and not self._sess_task.done():
+            return self._sess
+        if getattr(self, "_opening", None) is None or self._opening.done():
+            self._opening = asyncio.get_running_loop().create_future()
+            self._sess_task = asyncio.create_task(self._hold_session(self._opening))
+        return await asyncio.shield(self._opening)
+
+    async def _hold_session(self, ready):
+        try:
+            async with self._client() as (r, w, _):
+                async with ClientSession(r, w) as s:
+                    await s.initialize()
+                    self._sess, self._sess_closed = s, asyncio.Event()
+                    ready.set_result(s)
+                    await self._sess_closed.wait()
+        except BaseException as e:
+            if not ready.done():
+                ready.set_exception(e if isinstance(e, Exception) else RuntimeError(repr(e)))
+        finally:
+            self._sess = None
+
+    def _drop_session(self):
+        ev = getattr(self, "_sess_closed", None)
+        self._sess = None
+        if ev is not None:
+            ev.set()
+
+    async def _call_once(self, tool, mapped):
+        if os.environ.get("WORLD_SESSION_PER_CALL") == "1":
+            async with self._client() as (r, w, _):
+                async with ClientSession(r, w) as s:
+                    await s.initialize()
+                    return await s.call_tool(tool, mapped)
+        s = await self._session()
+        try:
+            return await asyncio.wait_for(s.call_tool(tool, mapped), float(os.environ.get("WORLD_CALL_TIMEOUT_S", "45")))
+        except Exception:
+            self._drop_session()          # transport trouble: the next attempt opens a new session
+            raise
 
     @asynccontextmanager
     async def _client(self):
@@ -168,10 +214,7 @@ class World:
             t0 = time.time()
             try:
                 async with self.sem:
-                    async with self._client() as (r, w, _):
-                        async with ClientSession(r, w) as s:
-                            await s.initialize()
-                            res = await s.call_tool(tool, mapped)
+                    res = await self._call_once(tool, mapped)
                 raw = _parse(res)
                 ok, out = unwrap(raw)
                 ok = ok and not _is_err(res)
