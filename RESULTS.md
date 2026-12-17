@@ -15,7 +15,7 @@ Sim Hours scores come from the run pages, attached as screenshots on the submiss
 | `01a27e38…` | 30 / 0 / 0 | 47 | a stale harness process without envelope unwrapping answered: every ticket was asked for its order (R9) | `deliveries/01a27e38-….jsonl`, screenshot |
 | `01a27e71…` | 34 / 13 / 0 | 83 | approval channel unknown, inner 503 not retried, policy timing, gift credit to buyer | `deliveries/01a27e71-….jsonl`, screenshot |
 | `01a27ebf…` | 25 / 22 / 0 | 91 | only misses: approval retries reused one idempotency key and were replayed | `deliveries/01a27ebf-….jsonl`, screenshot |
-| `01a27ee7…` | 12 / 35 / 0 | see screenshot | channel fixed; 30 deliveries answered "finishing in the background": each world call opened a new MCP session (3 round trips) | `deliveries/01a27ee7-….jsonl`, `results/figures.md` |
+| `01a27ee7…` | 12 / 35 / 0 | 94 | channel fixed; 30 deliveries answered "finishing in the background": each world call opened a new MCP session (3 round trips) | `deliveries/01a27ee7-….jsonl`, `results/figures.md` |
 
 Each fix is a commit in this repository's history, named for the run that found it.
 

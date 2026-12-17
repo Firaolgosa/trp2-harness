@@ -76,8 +76,8 @@ The harness creates each product repository under `<workspace>/products/<product
 - a commit per release, naming the run, the order and the issue.
 
 The published copies:
-- Halden Trail: *link added when published*
-- Friday scenario: *link added when published*
+- Halden Trail: https://github.com/Firaolgosa/trp2-halden-trail (`main` is the 94-point run; `runs/<product_id>` holds every run's product)
+- Friday scenario: https://github.com/Firaolgosa/trp2-friday-product (filled by the harness during the Friday run via `PRODUCT_GIT_REMOTE`)
 
 ## Credit
 
