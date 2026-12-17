@@ -19,7 +19,7 @@ Each claim names the files that back it. Figures come from `tools/report.py` (re
 
 ## Known gaps
 
-- **The generic path is not deterministic.** It depends on the model. Across recorded sims of Halden-as-unknown, the same ticket was sometimes decided differently (`results/sim/generic-*.txt`); the misses are wrong fee application and remedy choice, never unsafe money. Two-vote agreement reduces this but does not remove it.
+- **The generic path is not deterministic.** It depends on the model. Latest recorded runs: 37/37 and 36/37; the repeated miss is E7, where the model sometimes skips the $8 label fee on a gift store credit (it pays the customer $8 too much; it never pays more than the item). Across recorded sims of Halden-as-unknown, the same ticket was sometimes decided differently (`results/sim/generic-*.txt`); the misses are wrong fee application and remedy choice, never unsafe money. Two-vote agreement reduces this but does not remove it.
 - **The free-tier model is rate-limited.** It refuses some calls (429/503). Those tickets are deferred and retried, so they finish later than the shift's first answer. This is visible in `ledger/model_calls.jsonl`.
 - **Records written before the fix are untagged.** Model calls before run tagging was added are grouped as `untagged` in `results/figures.md`, so per-run model cost exists only for later runs.
 - **The world's "not found" error code was never observed.** `_absent` matches common wordings, and on the final retry it treats any lookup error as "not found", so an unknown order is asked for after about 2.5 minutes rather than at once.
