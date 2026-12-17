@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-17T07:50:26Z",
+  "at": "2026-12-17T08:23:21Z",
   "baseline_checks_fail": {
     "halden_trail": false,
     "generic": false
   },
-  "caught": 16,
-  "total": 18,
+  "caught": 18,
+  "total": 20,
   "equivalent": 2,
   "mutants": [
     {
@@ -220,6 +220,30 @@
       "consistent": true,
       "failing_checks": [],
       "summary": "OK (skipped=3)"
+    },
+    {
+      "id": "G9",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "fees: a priced label move is not charged (full refund despite the label fee)",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_priced_label_move_is_charged_once_against_the_line"
+      ],
+      "summary": "FAILED (failures=1, skipped=3)"
+    },
+    {
+      "id": "G10",
+      "route": "generic",
+      "file": "products/generic/guard.py",
+      "bug": "offers: amounts left to the model's prose",
+      "caught": true,
+      "consistent": true,
+      "failing_checks": [
+        "test_offer_amounts_computed_by_code_and_nothing_moves"
+      ],
+      "summary": "FAILED (failures=1, skipped=3)"
     },
     {
       "id": "G8",

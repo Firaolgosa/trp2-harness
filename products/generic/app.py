@@ -40,7 +40,10 @@ Work it out before deciding, in "steps":
     For EVERY rule that mentions a fee, deduction or bonus, write one step: "<rule id> fee/deduction/bonus:
     applies|does not apply because <the rule's own words>". A fee applies to every return its rule covers,
     whatever the remedy (refund, store credit, exchange) and whether or not the customer mentioned it; it is
-    waived only where the rule's own words waive it (e.g. our error).
+    waived only where the rule's own words waive it (e.g. our error). A fee's condition is ONLY what its rule
+    states: never add conditions of your own, such as whether a label was requested, whether shipping was
+    paid, or whether the customer mentioned the fee. A fee "deducted per return" is deducted from whatever
+    money or store credit this return produces.
  6. Choose the outcome the rules give. If the rules allow exactly one remedy, apply it now even if the customer
     asked for something else (say why). If they allow more than one (e.g. credit OR exchange) and the customer
     has not chosen among them, outcome "offer": moves [], ticket_status "waiting_on_customer", and list
@@ -56,6 +59,8 @@ Output exactly this JSON:
             "base": number (what the line is worth before fees: paid, or the rule's share),
             "adjustments": [{"rule": "R<n>", "amount": number, negative for a fee or deduction, positive for a bonus}]}],
  Every fee, deduction or bonus that applies goes in "adjustments" of the move it applies to; code adds them up.
+ A "label" move means we send the customer a FREE return label (amount 0); a label fee the customer pays is
+ an adjustment, e.g. {"rule": "R5", "amount": -8}, never a label move.
  "options": [same form as moves; only for outcome "offer"],
  "ticket_status": "solved"|"waiting_on_customer"|"with_person",
  "reply": "a short plain reply to the customer, no signature; name each rule you apply in the policy's own words (e.g. 'final sale', 'store credit'), state amounts",

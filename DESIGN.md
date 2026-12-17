@@ -64,11 +64,11 @@ The model never sets an amount that code has not bounded.
 
 Holdout checks live in `checks/<route>/` in the harness repository:
 - `test_examples.py` (Halden, 22 checks): the brief's examples plus edge cases.
-- `test_guard.py` (generic, 24 checks): hostile proposals plus checks of the built mold itself.
+- `test_guard.py` (generic, 27 checks): hostile proposals plus checks of the built mold itself.
 
 Builders copy `products/<route>/*.py` only; `checks/` is never copied into a product repository. The gate copies the checks and the built repository into a temporary folder and runs them there. A release ships only if they pass, and the result goes to `ledger/gate.jsonl`.
 
-Money checks run twice: guard tests feed the same moves in both orders, and live money decisions need two agreeing proposals. `tools/mutants.py` plants 18 known bugs and records which the checks catch (`results/mutants.md`).
+Money checks run twice: guard tests feed the same moves in both orders, and live money decisions need two agreeing proposals. `tools/mutants.py` plants 20 known bugs and records which the checks catch (`results/mutants.md`).
 
 ## Deployment and the traffic channel
 

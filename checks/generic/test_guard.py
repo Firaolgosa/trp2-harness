@@ -123,6 +123,20 @@ class Agreement(unittest.TestCase):
         self.assertEqual(signature(a), signature(b)); self.assertNotEqual(signature(a), signature(c))
 
 
+class LabelFees(unittest.TestCase):
+    def test_priced_label_move_is_charged_once_against_the_line(self):
+        mv = [{"kind": "refund", "line_id": "L2", "base": 320}, {"kind": "label", "line_id": "L2", "amount": 8, "rule": "R5"}]
+        for moves in (mv, list(reversed(mv))):
+            d = guard({"outcome": "refund", "rules": ["R1"], "moves": moves}, order(), "x", LIM)
+            self.assertEqual(d.total, D("312.00")); self.assertIn("R5", d.rules)
+            self.assertNotIn("label", [m.kind for m in d.moves])
+
+    def test_free_label_stays(self):
+        d = guard({"outcome": "refund", "moves": [{"kind": "refund", "line_id": "L1", "base": 180},
+                                                  {"kind": "label", "line_id": "L1", "amount": 0}]}, order(), "x", LIM)
+        self.assertEqual(d.total, D("180.00")); self.assertIn("label", [m.kind for m in d.moves])
+
+
 class Offers(unittest.TestCase):
     def test_offer_amounts_computed_by_code_and_nothing_moves(self):
         d = guard({"outcome": "offer", "rules": ["R2"], "reply": "You can choose.",

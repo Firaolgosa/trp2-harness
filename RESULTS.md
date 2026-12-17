@@ -48,7 +48,7 @@ From `deliveries/<run>.jsonl` (`served_by_version`), see `results/figures.md`:
 
 | | template (Halden) | generic |
 |---|---|---|
-| holdout checks | 22 (`checks/halden_trail/test_examples.py`) | 25 (`checks/generic/test_guard.py`) |
-| planted bugs caught | 10 of 10 | 6 of 8, both survivors equivalent mutants |
+| holdout checks | 22 (`checks/halden_trail/test_examples.py`) | 27 (`checks/generic/test_guard.py`) |
+| planted bugs caught | 10 of 10 | 8 of 10, both survivors equivalent mutants |
 
 Every rule the products enforce has a check. Money checks run more than once: in both orders, twice per planted bug, and two agreeing proposals live (`results/mutants.md`).

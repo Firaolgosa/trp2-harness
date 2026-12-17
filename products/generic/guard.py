@@ -121,6 +121,7 @@ def guard(proposal: dict, order: Optional[Order], text: str, limits: Limits) -> 
     left = {lid: money(l.price_paid - l.already_refunded) for lid, l in lines.items()}
     ship_left = money(order.shipping_fee)
     moves: List[MoneyMove] = []
+    label_fees = []
     for m in p.get("moves") or []:
         if not isinstance(m, dict):
             continue
@@ -157,7 +158,20 @@ def guard(proposal: dict, order: Optional[Order], text: str, limits: Limits) -> 
             if amt > 0:
                 moves.append(MoneyMove(kind, lid_out, amt, str(m.get("note") or "")[:200]))
         elif lid in lines:
+            fee = _amount(m.get("amount") if m.get("amount") is not None else m.get("base"))
+            if kind == "label" and fee != 0:
+                # A priced label is a fee the customer pays: models sometimes write it here instead of
+                # as an adjustment. Charge it against this line's money (applied after the loop).
+                label_fees.append((lid, abs(fee), _rules([m.get("rule")], limits)))
             moves.append(MoneyMove(kind, lid, Decimal("0"), str(m.get("note") or "")[:200]))
+    for lid, fee, frules in label_fees:
+        target = next((m for m in moves if m.kind in MONEY_KINDS and m.line_id == lid), None) or \
+                 max((m for m in moves if m.kind in MONEY_KINDS), key=lambda m: m.amount, default=None)
+        if target is not None:
+            target.amount = max(money(target.amount - fee), Decimal("0"))
+            rules = rules + [r for r in frules if r not in rules]
+        moves = [m for m in moves if not (m.kind == "label" and m.line_id == lid)]   # a paid label, not a free one
+    moves = [m for m in moves if not (m.kind in MONEY_KINDS and m.amount <= 0)]
     if outcome == "replacement" and not any(m.kind == "replacement" for m in moves):
         named = [l.line_id for l in order.lines if l.name.lower() in text.lower()] or \
                 ([order.lines[0].line_id] if len(order.lines) == 1 else [])

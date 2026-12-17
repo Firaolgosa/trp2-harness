@@ -44,6 +44,10 @@ MUTANTS = [
      "equivalent mutant: a later `amt > 0` test already drops non-positive moves - expected to survive"),
     ("G7", "generic", "guard.py", "        if outcome == \"handoff\" and not body:", "        moves = []\n        if outcome == \"handoff\" and not body:",
      "equivalent mutant: the hand-off branch never carries moves - expected to survive"),
+    ("G9", "generic", "guard.py", "            target.amount = max(money(target.amount - fee), Decimal(\"0\"))",
+     "            pass", "fees: a priced label move is not charged (full refund despite the label fee)"),
+    ("G10", "generic", "guard.py", "        body = (body.rstrip() + \" \" + _option_text(p.get(\"options\"), order, limits, rules)).strip()",
+     "        pass", "offers: amounts left to the model's prose"),
     ("G8", "generic", "guard.py", "tuple(sorted((m.kind, m.line_id or \"\", str(m.amount)) for m in d.moves)))",
      "tuple(sorted((m.kind, m.line_id or \"\") for m in d.moves)))", "agreement: two proposals with different amounts count as agreeing"),
 ]
