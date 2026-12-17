@@ -16,9 +16,83 @@ _sem: Optional[asyncio.Semaphore] = None
 TOTALS = {"tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0, "calls": 0, "models": set()}
 
 
+# USD per million tokens (in, out), list prices. Used only to stay inside a budget; a provider's own
+# cost header wins when present. Unknown models are priced high on purpose, so the meter errs safe.
+PRICES = [("gpt-4.1-nano", .10, .40), ("gpt-4.1-mini", .40, 1.60), ("gpt-4o-mini", .15, .60),
+          ("gpt-5-nano", .05, .40), ("gpt-5-mini", .25, 2.00), ("gpt-4.1", 2.0, 8.0), ("gpt-4o", 2.5, 10.0),
+          ("claude-haiku", 1.0, 5.0), ("haiku", 1.0, 5.0), ("claude-sonnet", 3.0, 15.0), ("sonnet", 3.0, 15.0),
+          ("flash-lite", .10, .40), ("flash", .30, 2.50), ("gemini", 1.25, 10.0),
+          ("llama", .60, .80), ("qwen", .40, 1.20), ("deepseek", .30, 1.20), ("mistral", .40, 2.0)]
+DEFAULT_PRICE = (3.0, 15.0)
+NOT_CHAT = re.compile(r"tts|audio|realtime|embed|image|transcri|whisper|dall-e|moderation|search|live|native|"
+                      r"computer|robotics|veo|imagen|lyria|aqa|learnlm|gemma")
+# Cheap, capable chat models in order of preference, matched by substring against the service's list.
+PREFERRED = ["gpt-4.1-mini", "gpt-5-mini", "gpt-4o-mini", "claude-haiku", "haiku", "gemini-2.5-flash",
+             "flash", "gpt-4.1-nano", "gpt-5-nano", "llama-3.3-70b", "qwen", "deepseek-chat"]
+
+
 def price(model: str) -> (float, float):
-    """USD per million tokens (in, out). LLM_PRICE_IN/OUT override; free tiers cost 0."""
-    return float(os.environ.get("LLM_PRICE_IN", "0")), float(os.environ.get("LLM_PRICE_OUT", "0"))
+    """USD per million tokens (in, out). LLM_PRICE_IN/OUT override; free tiers set them to 0."""
+    if os.environ.get("LLM_PRICE_IN") is not None:
+        return float(os.environ["LLM_PRICE_IN"]), float(os.environ.get("LLM_PRICE_OUT", os.environ["LLM_PRICE_IN"]))
+    m = (model or "").lower()
+    for name, pin, pout in PRICES:
+        if name in m:
+            return pin, pout
+    return DEFAULT_PRICE
+
+
+async def configure():
+    """Sandbox wiring: use the model service Sim Hours gives (SIMHOURS_MODEL_*), find its real base
+    path and a cheap model it serves. Local runs keep the LLM_* settings from .env."""
+    base = os.environ.get("SIMHOURS_MODEL_OPENAI_BASE_URL")
+    if not base:
+        return {"source": "env", "base": os.environ.get("LLM_BASE_URL"), "model": os.environ.get("LLM_MODEL")}
+    key = os.environ.get("SIMHOURS_MODEL_API_KEY", "")
+    os.environ["LLM_API_KEY"] = key
+    os.environ.pop("LLM_PRICE_IN", None); os.environ.pop("LLM_PRICE_OUT", None)   # paid: meter the budget
+    base = base.rstrip("/")
+    found, served = base, []
+    async with httpx.AsyncClient(timeout=10) as c:
+        for b in ([base] if base.endswith("/v1") else [base, base + "/v1"]):
+            try:
+                r = await c.get(f"{b}/models", headers={"Authorization": f"Bearer {key}"})
+                if r.status_code == 200:
+                    found = b
+                    data = r.json()
+                    served = [m.get("id") for m in (data.get("data") or data.get("models") or []) if isinstance(m, dict)]
+                    break
+            except Exception:
+                continue
+    os.environ["LLM_BASE_URL"] = found
+    want = os.environ.get("SIMHOURS_MODEL") or os.environ.get("LLM_MODEL_SANDBOX")
+    pick = want if want and (not served or want in served) else None
+    chat = [m for m in served if m and not NOT_CHAT.search(m.lower())]
+    ranked = list(dict.fromkeys(([pick] if pick else []) +
+                                [m for p in PREFERRED for m in sorted(chat, key=lambda x: ("preview" in x, "exp" in x, len(x)))
+                                 if p in m.lower()] + chat[:3]))
+    working = []
+    async with httpx.AsyncClient(timeout=20) as c:     # a listed model is not always a callable one
+        for m in ranked[:8]:
+            try:
+                r = await c.post(f"{found}/chat/completions", headers={"Authorization": f"Bearer {key}"},
+                                 json={"model": m, "max_tokens": 5, "messages": [{"role": "user", "content": "ok"}]})
+                if r.status_code == 200:
+                    working.append(m)
+                    if len(working) == 2:
+                        break
+            except Exception:
+                continue
+    pick = working[0] if working else (pick or (ranked[0] if ranked else "gpt-4.1-mini"))
+    os.environ["LLM_MODEL"] = pick
+    second = working[1] if len(working) > 1 else None
+    if second:
+        os.environ["LLM_FALLBACK_MODEL"] = second
+    else:
+        os.environ.pop("LLM_FALLBACK_MODEL", None)
+    os.environ.setdefault("LLM_CONCURRENCY", "4")
+    return {"source": "simhours", "base": found, "model": os.environ["LLM_MODEL"],
+            "fallback": os.environ.get("LLM_FALLBACK_MODEL"), "served": served[:40]}
 
 
 def budget_left() -> float:
@@ -80,6 +154,11 @@ async def _once(c, base, key, model, system, user, purpose, reasoning=False, tem
         ti, to = int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
         pin, pout = price(model)
         cost = (ti * pin + to * pout) / 1e6
+        hdr = r.headers.get("x-litellm-response-cost") or r.headers.get("x-response-cost")
+        try:
+            cost = float(hdr) if hdr else cost          # the service's own figure, when it gives one
+        except ValueError:
+            pass
         TOTALS["tokens_in"] += ti; TOTALS["tokens_out"] += to; TOTALS["cost_usd"] += cost
         TOTALS["calls"] += 1; TOTALS["models"].add(model)
         rec.update(ok=True, ms=int((time.time() - t0) * 1000), tokens_in=ti, tokens_out=to, cost_usd=round(cost, 6))

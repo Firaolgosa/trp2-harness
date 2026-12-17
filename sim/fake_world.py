@@ -296,6 +296,15 @@ def teamchat_request_approval(channel: str, subject: str, amount: int, reason: s
 
 @mcp.tool()
 @env
+def teamchat_get_approval(approval_id: str) -> dict:
+    a = S["approvals"].get(approval_id)
+    if a is None:
+        raise ServiceError("error", "not_found")
+    return {"approval": {"approval_id": approval_id, "status": a.get("decision", "pending"), "amount": int(a["amount"] * 100)}}
+
+
+@mcp.tool()
+@env
 def teamchat_post(channel: str, text: str) -> dict:
     S["posts"].append((channel, text))
     return {"ok": True}
@@ -305,6 +314,12 @@ def teamchat_post(channel: str, text: str) -> dict:
 @mcp.tool()
 def _sim_state() -> dict:
     return json.loads(json.dumps(S, default=str))
+
+
+@mcp.tool()
+def _sim_decide(approval_id: str, decision: str) -> dict:
+    S["approvals"][approval_id]["decision"] = decision
+    return {"ok": True}
 
 
 @mcp.tool()

@@ -137,6 +137,15 @@ async def main():
     check("E2 approval requested for $412", aid is not None, s["approvals"])
     if aid is None:
         print(f"\n{len(fails)} failures (stopped: no E2 approval)" + ": " + ", ".join(fails)); return
+    # Tomas approves in team chat but the webhook is lost: the desk's poller must find it.
+    await w.call("_sim_decide", approval_id=aid, decision="approved")
+    for _ in range(20):
+        s = await w.call("_sim_state")
+        if any(r["line_id"] == "1002-1" for r in s["refunds"]):
+            break
+        await asyncio.sleep(1)
+    check("E2 approval found by polling without a webhook", any(r["line_id"] == "1002-1" for r in s["refunds"]))
+    # Then the webhook arrives late, twice, plus a second decision: nothing repeats.
     ev = {"type": "approval.decided", "timestamp": NOW1, "data": {"approval_id": aid, "amount": 412, "decision": "approved", "by": "tomas"}}
     c1, c2, c3 = await hook(pid, ev, "wh_1"), await hook(pid, ev, "wh_1"), await hook(pid, ev, "wh_2")
     s = await w.call("_sim_state")

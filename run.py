@@ -21,9 +21,11 @@ def load_env(path=".env"):
 
 async def main(mode):
     from harness.core import Factory
-    data = os.path.abspath(os.environ.get("HARNESS_DATA", ROOT))
+    data = os.path.abspath(os.environ.get("HARNESS_DATA") or os.environ.get("SIMHOURS_WORKDIR") or ROOT)
     os.makedirs(data, exist_ok=True)
     os.chdir(data)
+    from harness import llm
+    logging.getLogger("startup").info("model service: %s", {k: v for k, v in (await llm.configure()).items() if k != "key"})
     factory = Factory(data)
     jobs = []
     if mode in ("relay", "both"):

@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 DATA=${SIM_DATA:-/tmp/trp2-sim}; rm -rf "$DATA"; mkdir -p "$DATA"
 FD=whsec_$(printf 'frontdoorsecretfrontdoorsecret12' | base64); WH=whsec_$(printf 'webhooksecretwebhooksecret123456' | base64)
 .venv/bin/python sim/fake_world.py 9101 > "$DATA/world.log" 2>&1 & W=$!
+export APPROVAL_POLL_S=${APPROVAL_POLL_S:-3}
 [ -n "$SIM_LLM" ] || export LLM_API_KEY=   # keyword-only unless SIM_LLM=1
 HARNESS_DATA="$DATA" FRONT_DOOR_SECRET=$FD PORT=9201 .venv/bin/python run.py http > "$DATA/harness.out" 2>&1 & H=$!
 trap "kill $W $H 2>/dev/null" EXIT

@@ -4,7 +4,7 @@ handle(delivery) -> {status, summary}; on_event(event) for approval.decided / re
 All side effects carry idempotency keys derived from the ticket and line (never the request id),
 so a re-sent request, a retried call, a duplicate approval or a second version can't repeat them.
 """
-import asyncio, hashlib, json, logging
+import asyncio, hashlib, json, logging, os
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Optional
@@ -336,6 +336,7 @@ class RefundDesk:
             if not aid:
                 raise WorldError("teamchat_request_approval", {"code": "no_approval_id", "reply": r})
             self.store.put("approvals", aid, plan)
+            self.start_polling()
             await self.world.call("helpdesk_note", optional=True, ticket_id=tid, body=f"{d.note} Approval id {aid}. [v{self.version}]",
                                   idempotency_key=self.key(tid, "note", "approval"))
             early = self.store.get("approval_events", aid)
@@ -429,6 +430,37 @@ class RefundDesk:
         amt = f" ${d.total}" if d.total else ""
         state = "awaiting approval" if d.needs_approval else f"ticket {d.ticket_status}"
         return f"{d.outcome}{amt}; {state}; rules {', '.join(d.rules)}; policy v{d.policy_version}."[:2000]
+
+    # ------------------------------------------------------------------ approval polling
+    def start_polling(self):
+        """Webhooks may be lost or unreachable (no public address in a sandbox). Poll pending
+        approvals as a backup; on_event's first_time guard keeps it exactly-once either way."""
+        if getattr(self, "_poller", None) is None and os.environ.get("APPROVAL_POLL_S", "20") != "0":
+            self._poller = asyncio.create_task(self._poll_loop())
+
+    async def _poll_loop(self):
+        while True:
+            await asyncio.sleep(float(os.environ.get("APPROVAL_POLL_S", "20")))
+            try:
+                await self.poll_approvals()
+            except Exception as e:
+                if "run_ended" in str(e):
+                    return
+                log.warning("approval poll failed: %r", e)
+
+    async def poll_approvals(self):
+        done = {k for k, _ in self.store.items("approvals_done")}
+        for aid, plan in self.store.items("approvals"):
+            if aid in done or not self.world.has("teamchat_get_approval"):
+                continue
+            r = await self.world.call("teamchat_get_approval", optional=True, attempts=2, approval_id=aid)
+            a = r.get("approval", r) if isinstance(r, dict) else {}
+            status = str(_g(a, "decision", "status", "state", default="")).lower() if isinstance(a, dict) else ""
+            if status in ("approved", "rejected", "denied", "declined"):
+                log.info("approval %s found %s by polling", aid, status)
+                await self.on_event({"type": "approval.decided", "data": {
+                    "approval_id": aid, "decision": "approved" if status == "approved" else "rejected",
+                    "by": _g(a, "decided_by", "by", default="approver")}})
 
     # ------------------------------------------------------------------ webhooks
     async def on_event(self, ev: dict, replay=False):

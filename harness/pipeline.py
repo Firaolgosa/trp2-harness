@@ -229,13 +229,40 @@ def build_repo(pid, version, config, issue_title, run_id, order, discovery=None,
     _git(repo, "add", "-A")
     _git(repo, "commit", "-q", "--allow-empty", "-m", f"{issue_title} (#{n})\n\nIssue: #{n}\nRun: {run_id}\nOrder: {order['order_id']}\nVersion: {version}")
     sha = _git(repo, "rev-parse", "HEAD")
-    remote = os.environ.get("SIMHOURS_GIT_REMOTE")
-    if remote:
-        try:
-            _git(repo, "push", "-q", f"{remote.rstrip('/')}/{pid}.git" if not remote.endswith(".git") else remote, "HEAD:main")
-        except subprocess.CalledProcessError as e:
-            ledger.stage(pid, "push", harness="git", model="none", outcome=f"push failed: {e.stderr[:200]}", started=time.time())
+    push(repo, pid, sha, version)
     return repo, sha
+
+
+def push(repo, pid, sha, version):
+    """Every release commit goes to the run's git remote (SIMHOURS_GIT_REMOTE in the sandbox,
+    PRODUCT_GIT_REMOTE locally). The remote may be one repository or a base for many: try the
+    remote itself first (branch main plus a branch named for the product), then <remote>/<pid>.git."""
+    remote = os.environ.get("SIMHOURS_GIT_REMOTE") or os.environ.get("PRODUCT_GIT_REMOTE")
+    if not remote:
+        return
+    t0 = time.time()
+    targets = [remote] if remote.endswith(".git") else [remote, f"{remote.rstrip('/')}/{pid}.git"]
+    last = ""
+    for attempt in range(3):
+        for url in targets:
+            for refs in (["HEAD:refs/heads/main", f"HEAD:refs/heads/products/{pid}"],   # main taken by another
+                         [f"HEAD:refs/heads/products/{pid}"]):                          # product: own branch
+                try:
+                    _git(repo, "push", "-q", url, *refs)
+                    ledger.stage(pid, "push", harness="git", model="none", started=t0, commit=sha,
+                                 outcome=f"pushed {sha[:12]} v{version} to {', '.join(r.split(':')[1] for r in refs)}")
+                    return
+                except subprocess.CalledProcessError as e:
+                    last = (e.stderr or "")[-300:]
+                    log.warning("push to remote failed (%s): %s", _redact(url), _redact(last))
+        time.sleep(3 * (attempt + 1))
+    ledger.stage(pid, "push", harness="git", model="none", outcome=f"push failed: {_redact(last)[:200]}",
+                 started=t0, commit=sha)
+
+
+def _redact(text):
+    import re
+    return re.sub(r"//[^/@\s]+@", "//***@", str(text))
 
 
 def gate(pid, version, repo, route=TEMPLATE) -> (bool, str):
