@@ -1,6 +1,6 @@
 # Releases
 
-Every release the harness reported, from `ledger/releases.jsonl`. `in repo` is checked with `git cat-file` against the product repository the harness built (`<workspace>/products/<product>`), at 2026-12-17T07:51Z. Where the product repository is published, its link is in README.md.
+Every release the harness reported, from `ledger/releases.jsonl`. `in repo` is checked with `git cat-file` against the product repository the harness built (`<workspace>/products/<product>`), at 2026-12-17T08:31Z. Where the product repository is published, its link is in README.md.
 
 | run | product | version | kind | commit | in repo | released (UTC) |
 |---|---|---|---|---|---|---|
