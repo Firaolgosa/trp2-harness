@@ -2,7 +2,7 @@
 
 python sim/driver.py <harness_url> <world_url> <front_door_secret> <webhook_secret>
 """
-import asyncio, base64, json, sys, time, uuid
+import asyncio, os, base64, json, sys, time, uuid
 
 import httpx
 
@@ -57,7 +57,7 @@ def ticket(tid, body, email, order=None, created=NOW1):
 
 async def main():
     w = World(f"{WORLD}/mcp", "x", log_dir="/tmp/fakeworldlog", label="sim")
-    world = {"mcp_url": f"{WORLD}/mcp", "factory_token": "ft", "app_token": "at", "webhook_secret": WH_SECRET,
+    world = {"mcp_url": f"{os.environ.get('SIM_WORLD_URL_FOR_HARNESS', WORLD)}/mcp", "factory_token": "ft", "app_token": "at", "webhook_secret": WH_SECRET,
              "inbound_url": "", "inbound_secret": "", "expires_at": ""}
 
     d = await door("describe", {})

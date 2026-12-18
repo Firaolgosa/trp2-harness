@@ -338,5 +338,5 @@ SERVICE_TOOLS.update(n for n in dir() if n.startswith(('helpdesk_', 'payments_',
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(mcp.streamable_http_app(json_response=True, stateless_http=True), host="127.0.0.1",
+    uvicorn.run(mcp.streamable_http_app(json_response=True, stateless_http=True, host="0.0.0.0"), host="127.0.0.1",
                 port=int(sys.argv[1]), log_level="warning")
