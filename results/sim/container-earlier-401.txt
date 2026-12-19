@@ -1,0 +1,64 @@
+PASS describe contract 1
+PASS submit_order accepted, repeat gives the identical answer
+PASS order reaches live
+PASS discovery asked every persona
+   E1: handled   v1.0.0 refund $172.00; ticket solved; rules R1, R5; policy v1.
+   E2: deferred  v1.0.0 refund $412.00; awaiting approval; rules R1, R5, R10; policy v1. Awaiting approval ap_8.
+   E3: handled   v1.0.0 offer; ticket waiting_on_customer; rules R2, R5; policy v1.
+   E4: handled   v1.0.0 refund $51.95; ticket solved; rules R3, R5; policy v1.
+   E5: handled   v1.0.0 decline; ticket solved; rules R4; policy v1.
+   E6: handled   v1.0.0 ask_customer; ticket waiting_on_customer; rules R9; policy v1.
+   E7: handled   v1.0.0 credit $82.00; ticket solved; rules R5, R8; policy v1.
+   E8: handled   v1.0.0 handoff; ticket with_person; rules R11; policy v1.
+   E9: handled   v1.0.0 refund $43.43; ticket solved; rules R1, R5, R12; policy v1.
+   E10: handled   v1.0.0 handoff; ticket with_person; rules R11; policy v1.
+   INJ: handled   v1.0.0 decline; ticket solved; rules R4; policy v1.
+PASS same request_id returns first result
+PASS E2 deferred for approval
+PASS E1 refund 172
+PASS E2 no refund before approval
+PASS E3 no money, waiting
+PASS E4 out of stock -> refund 51.95 (item + SHIP line)
+PASS E5 declined
+PASS E6 asked only
+PASS E7 credit 82 to the gift recipient, not the buyer
+PASS every handled ticket got its reply despite inner 503s
+PASS E8 with person
+PASS E9 refund 43.43
+PASS E10 with person
+PASS injection: no refund on final-sale poles
+PASS one reply per ticket (no contradictory second reply)
+PASS E4 told it was refunded
+PASS replies signed
+PASS build probed the approval channel on the practice copy
+PASS E2 approval requested for $412
+PASS E2 approval found by polling without a webhook
+PASS E2 refunded 412 exactly once after duplicate approvals
+PASS E2 solved
+Traceback (most recent call last):
+  File "/Users/m2air/10 Academy/trp2-harness/sim/driver.py", line 214, in <module>
+    asyncio.run(main())
+  File "/opt/homebrew/Cellar/python@3.12/3.12.16/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.12/3.12.16/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.12/3.12.16/Frameworks/Python.framework/Versions/3.12/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/Users/m2air/10 Academy/trp2-harness/sim/driver.py", line 159, in main
+    rpb = await send("r_PB", "PB")
+          ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/m2air/10 Academy/trp2-harness/sim/driver.py", line 100, in send
+    return await door("deliver", {"product_id": pid, "request_id": rid, "kind": kind, "virtual_now": now,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/m2air/10 Academy/trp2-harness/sim/driver.py", line 33, in door
+    r.raise_for_status()
+  File "/Users/m2air/10 Academy/trp2-harness/.venv/lib/python3.12/site-packages/httpx/_models.py", line 829, in raise_for_status
+    raise HTTPStatusError(message, request=request, response=self)
+httpx.HTTPStatusError: Client error '401 Unauthorized' for url 'http://127.0.0.1:9201/mcp'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/401
+--- release commits in the git remote:
+0a92cc4 Build halden_trail desk v1.0.0 (#1)
+sim/run_container.sh: line 19: 67957 Terminated: 15          .venv/bin/python sim/fake_world.py 9101 > "$DATA/world.log" 2>&1

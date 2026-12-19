@@ -61,6 +61,8 @@ def build(factory: Factory):
             except ValueError:
                 continue
         if secrets and wid is None:
+            log.warning("webhook %s refused: no secret matched (%d known), ts skew %ss", pid, len(secrets),
+                        _skew(request.headers.get("webhook-timestamp")))
             return JSONResponse({"error": "bad signature"}, status_code=401)
         try:
             out = await factory.webhook(pid, json.loads(body), wid or request.headers.get("webhook-id"))
@@ -73,6 +75,13 @@ def build(factory: Factory):
                                   stateless_http=True)
     secret = os.environ.get("FRONT_DOOR_SECRET")
     return SignatureMiddleware(app, factory, secret) if secret else app
+
+
+def _skew(ts):
+    try:
+        return int(time.time() - int(ts))
+    except (TypeError, ValueError):
+        return "?"
 
 
 class SignatureMiddleware:
@@ -94,6 +103,7 @@ class SignatureMiddleware:
         try:
             signing.verify(self.secret, headers, body)
         except ValueError as e:
+            log.warning("front door refused a call: %s (ts skew %ss)", e, _skew(headers.get("webhook-timestamp")))
             resp = JSONResponse({"error": str(e)}, status_code=401)
             return await resp(scope, receive, send)
         # A retried call carries the same webhook-id; the contract tools are idempotent by
