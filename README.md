@@ -24,7 +24,7 @@ cp .env.example .env        # fill in SIMHOURS_RELAY_KEY and a model key; .env i
 Over HTTPS, serving the front door on `$PORT` at `/mcp`: `.venv/bin/python run.py http` (set
 `FRONT_DOOR_SECRET` to verify Standard Webhooks signatures). Run only one copy at a time.
 
-Sandbox (Sim Hours Final 2), one container:
+Container (built for the Sim Hours sandbox, which was dropped from week 2's evaluation; kept for running the harness elsewhere):
 
 ```bash
 docker buildx build --platform linux/amd64 -t trp2-harness .
@@ -77,7 +77,7 @@ The harness creates each product repository under `<workspace>/products/<product
 
 The published copies:
 - Halden Trail: https://github.com/Firaolgosa/trp2-halden-trail (`main` is the 94-point run; `runs/<product_id>` holds every run's product)
-- Friday scenario: https://github.com/Firaolgosa/trp2-friday-product (filled by the harness during the Friday run via `PRODUCT_GIT_REMOTE`)
+- Friday scenario (Larkspur Pantry): https://github.com/Firaolgosa/trp2-friday-product (filled by the harness during the Friday run via `PRODUCT_GIT_REMOTE`)
 
 ## Credit
 
