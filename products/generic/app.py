@@ -83,7 +83,7 @@ def load_mold(path=None) -> dict:
 def limits_from(mold: dict) -> Limits:
     ap = mold.get("approval") or {}
     roles = mold.get("rule_roles") or {}
-    return Limits(approval_limit=Decimal(str(ap.get("limit", 250))), inclusive=bool(ap.get("inclusive", False)),
+    return Limits(approval_limit=Decimal(str(ap.get("limit") or 1_000_000_000)), inclusive=bool(ap.get("inclusive", False)),
                   signature=(mold.get("reply") or {}).get("signature") or "Customer Support",
                   policy_version=str(mold.get("version", "1")),
                   rule_ids=[r["id"] for r in mold.get("rules", []) if isinstance(r, dict) and r.get("id")],
@@ -190,8 +190,14 @@ class MoldDesk(RefundDesk):
         return nd
 
 
-def create(version: str, world, store, config: dict) -> MoldDesk:
+def create(version: str, world, store, config: dict):
     mold = config.get("mold") or load_mold(config.get("mold_path"))
+    if mold.get("desk") == "tools":
+        from .tooldesk import ToolDesk
+        desk = ToolDesk(version, world, store, mold)
+        # A channel the mold names (e.g. from a change order) wins over the one probed at the first build.
+        desk.approval_channel = (mold.get("approval") or {}).get("channel") or config.get("approval_channel")
+        return desk
     desk = MoldDesk(version, world, store, mold)
     desk.approval_channel = config.get("approval_channel") or (mold.get("approval") or {}).get("channel")
     return desk

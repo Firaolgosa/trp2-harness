@@ -4,6 +4,7 @@ Interim scope: the product is built by the template builder from products/<templ
 Each stage is written to the ledger; every release commit lands in the product's own git repo.
 """
 import asyncio, importlib.util, json, logging, os, shutil, subprocess, sys, tempfile, time
+from typing import Optional
 
 from . import generic, ledger, llm
 from .world import World, WorldError
@@ -132,6 +133,9 @@ async def discover(f, oid, order, fw: World) -> dict:
         asked = set()
         for q in await generic.plan_questions(brief, people, pages, asked):
             await ask(q["persona"], q["question"])
+        # Invitations ("ask me about X", "I look after Y") are hidden requirements: follow every one up.
+        for q in generic.topic_follow_ups(answers):
+            await ask(q["persona"], q["question"])
         for q in await generic.plan_follow_ups(brief, people, answers, asked, generic.MAX_QUESTIONS - asked_n):
             await ask(q["persona"], q["question"])
         # Budget left (the model planned few follow-ups): ask everyone the standard battery, round robin.
@@ -149,7 +153,33 @@ async def discover(f, oid, order, fw: World) -> dict:
     return {"view": view, "answers": answers, "pages": pages, "route": route}
 
 
-APPROVAL_CHANNELS = ["#refund-approvals", "refund-approvals", "#approvals", "approvals", "#finance", "finance"]
+APPROVAL_CHANNELS = ["#refund-approvals", "refund-approvals", "#approvals", "approvals", "#finance", "finance",
+                     "#accounts", "accounts", "#refunds", "refunds", "#care", "care", "#customer-care", "customer-care"]
+TEAM_CHANNELS = ["#care", "care", "#customer-care", "customer-care", "#support", "support", "#kitchen", "kitchen",
+                 "#general", "general", "#team", "team", "#desk", "desk"]
+
+
+async def probe_team_channel(fw: World, run_id) -> Optional[str]:
+    """Where hand-offs to a person are posted, found on the practice copy before going live."""
+    if not fw.has("teamchat_post"):
+        return None
+    for ch in TEAM_CHANNELS:
+        try:
+            await fw.call("teamchat_post", attempts=2, channel=ch, text="Harness build check on the practice copy; please ignore.",
+                          idempotency_key=f"probe-post:{run_id}:{'hash-' if ch.startswith('#') else ''}{ch.lstrip('#')}")
+            log.info("team channel is %s", ch)
+            return ch
+        except WorldError as e:
+            if "channel" not in str(e.payload).lower():
+                return None
+    return None
+
+
+def desk_kind(fw: World) -> str:
+    """The refund desk needs line-item refunds; every other world gets the tool-catalog desk."""
+    sch = fw.schemas or {}
+    line_refunds = "line_id" in (sch.get("payments_refund") or {}).get("properties", {})
+    return "refund" if "payments_get_order" in sch and line_refunds else "tools"
 
 
 async def probe_approval_channel(fw: World, run_id, first=None) -> str:
@@ -342,6 +372,13 @@ async def run_new_product(f, oid, order):
     if route == "generic":
         t0, u0 = time.time(), llm.usage_snapshot()
         mold = await generic.synthesize_mold(discovery["view"], discovery["pages"], discovery["answers"])
+        await fw.list_tools()
+        mold["desk"] = desk_kind(fw)
+        mold["world_tools"] = sorted(fw.schemas or {})
+        try:
+            mold["handoff_channel"] = await probe_team_channel(fw, run_id)
+        except Exception as e:
+            log.warning("team channel probe failed: %r", e)
         used = llm.usage_since(u0)
         with open(os.path.join("conversations", f"{oid}.mold.json"), "w") as fh:
             json.dump(mold, fh, indent=2, default=str)

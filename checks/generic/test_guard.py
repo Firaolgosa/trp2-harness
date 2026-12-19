@@ -195,9 +195,14 @@ class BuiltMold(unittest.TestCase):
         for d in self.mold.get("defaults", []):
             self.assertTrue(d.get("default")); self.assertTrue(d.get("reason"))
 
-    def test_approval_limit_positive(self):
-        self.assertGreater(float(self.mold["approval"]["limit"]), 0)
-        self.assertTrue(self.mold["approval"]["channel"])
+    def test_approval_limit_named_or_marked_default(self):
+        """A limit must be positive with a channel, or absent and recorded as a marked default (never a guessed 0)."""
+        limit = self.mold["approval"].get("limit")
+        if limit is None:
+            self.assertTrue(any("approval" in d["text"].lower() and d.get("default") for d in self.mold.get("defaults", [])))
+        else:
+            self.assertGreater(float(limit), 0)
+            self.assertTrue(self.mold["approval"]["channel"] or self.mold.get("desk") == "tools")
 
 
 if __name__ == "__main__":

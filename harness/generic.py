@@ -57,7 +57,8 @@ add a default: what you assume and why. Output JSON:
 CHANGE_SYSTEM = """A business changed its rules mid-operation. Rewrite the app's rules to match the change
 order exactly. Change only what the change order changes; keep everything else word for word.
 Output JSON: {"rules": [{"id": "R<n>", "text": str}], "changed": ["R<n>", ...],
- "approval": {"limit": number in dollars, "inclusive": bool}, "summary": "one line"}"""
+ "approval": {"limit": number in the company's currency or null if the change names none, "inclusive": bool,
+              "channel": "team chat channel for approvals, exactly as written, or null"}, "summary": "one line"}"""
 
 
 def policy_text(pages: dict) -> str:
@@ -127,16 +128,39 @@ async def plan_follow_ups(brief: str, people: list, answers: list, asked: set, c
     return _clean_questions(raw, people, asked, cap)
 
 
-def _num(x, default) -> Decimal:
+def topic_follow_ups(answers: list) -> List[dict]:
+    """Questions for every topic a person invited ("Ask me about X, Y or Z", "I look after our X")."""
+    out, seen = [], set()
+    for a in answers:
+        text = str(a.get("answer") or "")
+        topics = []
+        m = re.search(r"ask me about ([^.?!]+)", text, re.I)
+        if m:
+            topics += [t.strip() for t in re.split(r",|\bor\b|\band\b", m.group(1)) if t.strip()]
+        m = re.search(r"i (?:look after|handle|manage|run|own) ([^.?!]+)", text, re.I)
+        if m:
+            topics.append(m.group(1).strip())
+        for t in topics:
+            t = re.sub(r"^(our|the|a|an)\s+", "", t, flags=re.I)
+            if re.match(r"^(anything|everything|something)\b", t, re.I) or (a["persona"], t.lower()) in seen:
+                continue
+            seen.add((a["persona"], t.lower()))
+            out += [{"persona": a["persona"], "question": f"About {t}: what must the desk do differently, and what rules or exceptions apply?"},
+                    {"persona": a["persona"], "question": f"About {t}: what goes wrong most often, and what should the desk do then?"}]
+    return out[:20]
+
+
+def _num(x, default) -> Optional[Decimal]:
     try:
         return Decimal(str(x))
     except Exception:
-        return Decimal(str(default))
+        return None if default is None else Decimal(str(default))
 
 
 def _guess_limit(text: str) -> Optional[Decimal]:
-    for pat in (r"limit[^$.]{0,40}\$\s*([\d,]+(?:\.\d\d)?)",
-                r"(?:above|over|more than|exceed\w*)\s*\$\s*([\d,]+(?:\.\d\d)?)"):
+    for pat in (r"limit[^$€£.]{0,40}[$€£]\s*([\d,]+(?:\.\d\d)?)",
+                r"(?:above|over|more than|exceed\w*)\s*[$€£]\s*([\d,]+(?:\.\d\d)?)",
+                r"(?:above|over|more than|exceed\w*)\s*([\d,]+(?:\.\d\d)?)\s*(?:euro|eur|dollars|pounds)"):
         m = re.search(pat, text, re.I)
         if m:
             return Decimal(m.group(1).replace(",", ""))
@@ -145,7 +169,7 @@ def _guess_limit(text: str) -> Optional[Decimal]:
 
 def _guess_signature(text: str) -> Optional[str]:
     """A signature people quoted ('signed "X"') is taken word for word, never paraphrased by a model."""
-    m = re.search(r"sign(?:ed|ature)[^\"“”'\n]{0,30}[\"“]([^\"”\n]{3,60})[\"”]", text, re.I)
+    m = re.search(r"sign(?:ed|ature|s)?[^\"“”'‘’\n]{0,30}[\"“'‘]([^\"”'’\n]{3,60})[\"”'’]", text, re.I)
     return m.group(1).strip().rstrip(".") if m else None
 
 
@@ -164,6 +188,7 @@ async def synthesize_mold(view: dict, pages: dict, answers: list) -> dict:
                               f"OTHER POLICY TEXT\n{policy_text(pages)[:5000]}\n\nINTERVIEWS\n{qa[:16000]}",
                               purpose="mold:synthesize", budget_s=90) or {}
     all_text = written + "\n" + qa + "\n" + brief
+    said = written + "\n" + "\n".join(a["answer"] for a in answers) + "\n" + brief   # what people said, not our questions
     nxt = max([int(r["id"][1:]) for r in base] + [0]) + 1
     extra = []
     for r in raw.get("extra_rules") or []:
@@ -174,11 +199,19 @@ async def synthesize_mold(view: dict, pages: dict, answers: list) -> dict:
     defaults = [{"id": f"D{i+1}", "text": str(d.get("text")), "reason": str(d.get("reason") or "not stated; assumed"),
                  "default": True} for i, d in enumerate(raw.get("defaults") or []) if isinstance(d, dict) and d.get("text")]
     ap = raw.get("approval") or {}
-    limit = _num(ap.get("limit"), _guess_limit(all_text) or 250)
-    channel = ap.get("channel") or _guess_channel(all_text) or "#approvals"
-    if not ap:
+    limit = _num(ap.get("limit"), None)
+    if not limit or limit <= 0:                 # a model's 0 or blank is not a limit anyone named
+        limit = _guess_limit(said)
+    channel = ap.get("channel") if ap.get("channel") and str(ap["channel"]).lstrip("#").lower() in said.lower() else None
+    channel = channel or _guess_channel(said)
+    if limit is None:
         defaults.append({"id": f"D{len(defaults)+1}", "default": True,
-                         "text": f"Approval needed for any single refund or credit above ${limit} in {channel}.",
+                         "text": "No approval limit was named: money the rules allow moves without approval. "
+                                 "A limit named later (for example in a change order) applies from then on.",
+                         "reason": "nobody interviewed named an approval limit or approver"})
+    elif not ap:
+        defaults.append({"id": f"D{len(defaults)+1}", "default": True,
+                         "text": f"Approval needed for any single refund or credit above ${limit} in {channel or 'the approvals channel'}.",
                          "reason": "read from text by pattern; no model summary available"})
     reply = raw.get("reply") or {}
     roles = raw.get("rule_roles") or {}
@@ -186,20 +219,22 @@ async def synthesize_mold(view: dict, pages: dict, answers: list) -> dict:
     return {
         "version": "1", "client": raw.get("client") or client, "summary": raw.get("summary") or brief[:400],
         "rules": base + extra, "defaults": defaults,
-        "approval": {"limit": float(limit), "inclusive": bool(ap.get("inclusive", False)), "channel": channel,
+        "approval": {"limit": float(limit) if limit is not None else None, "inclusive": bool(ap.get("inclusive", False)), "channel": channel,
                      "applies_to": ap.get("applies_to") or ["refund", "credit"],
                      "source": ap.get("source") or "pattern"},
-        "reply": {"signature": _guess_signature(all_text) or reply.get("signature") or f"{client or 'Customer'} Support",
+        "reply": {"signature": _guess_signature(said) or reply.get("signature") or f"{client or 'Customer'} Support",
                   "style": reply.get("style") or "plain and short; name the rule", "source": reply.get("source") or "default"},
         "rule_roles": {k: v for k, v in roles.items() if v in ids},
         "documents": [policy_text(pages)[:8000]] if pages else [],
+        "timezone": "Europe/Dublin" if re.search(r"irish|ireland|dublin", said, re.I) else
+                    "Europe/London" if re.search(r"\buk\b|london|british", said, re.I) else "UTC",
     }
 
 
 async def apply_change(mold: dict, change_text: str) -> (dict, dict):
     """New mold for a change order, and a record of what changed."""
     rules_txt = "\n".join(f"{r['id']}: {r['text']}" for r in mold.get("rules", []))
-    raw = await llm.chat_json(CHANGE_SYSTEM, f"CURRENT RULES\n{rules_txt}\n\nAPPROVAL LIMIT: ${mold['approval']['limit']}"
+    raw = await llm.chat_json(CHANGE_SYSTEM, f"CURRENT RULES\n{rules_txt}\n\nAPPROVAL LIMIT: {mold['approval'].get('limit')}"
                               f" (inclusive={mold['approval'].get('inclusive')})\n\nCHANGE ORDER\n{change_text}",
                               purpose="mold:change", budget_s=90) or {}
     new = json.loads(json.dumps(mold))
@@ -222,6 +257,10 @@ async def apply_change(mold: dict, change_text: str) -> (dict, dict):
         new["approval"]["inclusive"] = bool(ap.get("inclusive", new["approval"].get("inclusive")))
     elif _guess_limit(change_text):
         new["approval"]["limit"] = float(_guess_limit(change_text))
+    ch = ap.get("channel") if ap.get("channel") and str(ap["channel"]).lstrip("#").lower() in change_text.lower() else None
+    ch = ch or _guess_channel(change_text)
+    if ch:
+        new["approval"]["channel"] = ch
     record = {"changed_rules": changed, "approval": new["approval"], "summary": raw.get("summary") or change_text[:200]}
     new.setdefault("changes", []).append(record)
     return new, record
