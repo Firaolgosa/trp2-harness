@@ -112,6 +112,19 @@ class RealShapes(unittest.TestCase):
         self.assertIn("subscription details", w.done("helpdesk_reply")[0]["text"])
 
 
+class MadeUpValues(unittest.TestCase):
+    def test_address_must_come_from_the_ticket(self):
+        d, w = desk()
+        facts, ctx = run(facts_for(d, "LR-3"))
+        plan, blocked = d.guard({"actions": [{"tool": "orders_update_address", "args": {"order_id": "LRO-3", "address": "new address"}}],
+                                 "reply": "Updated", "status": "solved"}, facts, ctx)
+        self.assertEqual(plan["actions"], []); self.assertIn("Never invent", " ".join(blocked))
+        facts, ctx = run(facts_for(d, "LP-7"))
+        plan, blocked = d.guard({"actions": [{"tool": "orders_update_address", "args": {"order_id": "ord_9002", "address": "22 Ocean Rd, Kinsale"}}],
+                                 "reply": "Updated", "status": "solved"}, facts, ctx)
+        self.assertEqual(len(plan["actions"]), 1)
+
+
 class Allergens(unittest.TestCase):
     def test_swap_into_declared_allergen_refused(self):
         d, w = desk()

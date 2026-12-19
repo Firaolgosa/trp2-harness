@@ -36,6 +36,8 @@ CODE_ONLY_PREFIX = ("kitchen_file",)
 PERSON_PATTERNS = re.compile(r"\b(injur\w*|hospital|allergic reaction|anaphyla\w*|sick|ill after|food poisoning|"
                              r"solicitor|lawyer|legal action|sue|court|chargeback|dispute)\b", re.I)
 ID_ARG = re.compile(r"(^|_)id$")
+FREE_TEXT_ARGS = {"reason", "text", "summary", "subject", "note", "body", "message"}
+WEEK_OR_DATE = re.compile(r"^\d{4}-(W\d{1,2}|\d{2}-\d{2})$", re.I)
 
 SYSTEM = """You run one company's customer desk. You apply ONLY the company's rules (below) to ONE ticket
 and say which actions to take with the company's tools.
@@ -460,6 +462,14 @@ class ToolDesk:
             bad = [k for k, v in args.items() if ID_ARG.search(k) and str(v) not in ids]
             if bad:
                 blocked.append(f"{tool}: {', '.join(f'{k}={args[k]}' for k in bad)} is not in FACTS; use ids from FACTS.")
+                continue
+            seen_text = _norm(json.dumps(facts, default=str))
+            made_up = [k for k, v in args.items() if isinstance(v, str) and not ID_ARG.search(k) and
+                       k not in FREE_TEXT_ARGS and not props.get(k, {}).get("enum") and not WEEK_OR_DATE.match(v.strip())
+                       and _norm(v) and _norm(v) not in seen_text]
+            if made_up:
+                blocked.append(f"{tool}: {', '.join(f'{k}={args[k]!r}' for k in made_up)} is not in the ticket or FACTS. "
+                               f"Never invent it: take no action and ask the customer for it.")
                 continue
             for k, s in props.items():
                 if k in args and s.get("type") == "integer":
