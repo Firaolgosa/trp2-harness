@@ -1,77 +1,49 @@
 {
   "version": "1",
   "client": "Larkspur Pantry",
-  "summary": "Customer service harness rule configuration for Larkspur Pantry box desk, incorporating written policies, kitchen cutoffs, accounting rules for missing/spoiled items, office customer management, and agent reply guidelines.",
+  "summary": "Customer service box desk application for Larkspur Pantry handling subscriptions, skips, pauses, cancellations, address changes, meal swaps, and missing/spoiled item complaints according to company policy, cutoff times, and specific team guidelines.",
   "rules": [
     {
       "id": "R1",
-      "text": "Tell us your allergens in your account; we never pack a meal containing one of them.",
-      "source": "policy:allergens",
+      "text": "Allergens declared in a customer account must never be packed in a meal; never swap a meal into one containing a declared allergen, and if the only swap would, refuse the swap and inform the customer.",
+      "source": "persona:declan",
       "default": false,
-      "reason": "Written policy regarding allergen safety."
+      "reason": "Safety precaution to prevent severe allergic reactions during meal swaps."
     },
     {
       "id": "R2",
-      "text": "You can skip, pause or change your box up to 48 hours before your delivery day, though kitchen packing cutoffs take precedence for specific days.",
-      "source": "policy:changes",
+      "text": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. Changes after the cutoff apply to the following week.",
+      "source": "persona:declan",
       "default": false,
-      "reason": "Written policy regarding box modifications."
+      "reason": "Kitchen operational timeline constraint replacing out-of-date 48-hour policy text."
     },
     {
       "id": "R3",
-      "text": "Missing or damaged items are refunded to your card; contact us within 7 days.",
-      "source": "policy:changes",
+      "text": "Missing items are refunded to the card at the meal's price. Contact must be made within 7 days.",
+      "source": "persona:aoife",
       "default": false,
-      "reason": "Written policy regarding refunds for missing or damaged items."
+      "reason": "Financial and reimbursement policy for missing items."
     },
     {
       "id": "R4",
-      "text": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week.",
-      "source": "persona:declan",
+      "text": "Spoiled items get store credit for the meal, and only with a photo; without a photo, ask for one and move no money.",
+      "source": "persona:aoife",
       "default": false,
-      "reason": "Kitchen cutoff rules superseding standard 48-hour guidelines."
+      "reason": "Financial verification rule preventing unverified store credit payouts."
     },
     {
       "id": "R5",
-      "text": "We pack three delivery days a week: Tuesday, Thursday and Saturday.",
-      "source": "persona:declan",
-      "default": false,
-      "reason": "Kitchen delivery schedule constraint."
-    },
-    {
-      "id": "R6",
-      "text": "Missing items are refunded to the card at the meal's price.",
-      "source": "persona:aoife",
-      "default": false,
-      "reason": "Accounts rule for handling missing item compensation."
-    },
-    {
-      "id": "R7",
-      "text": "Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
-      "source": "persona:aoife",
-      "default": false,
-      "reason": "Accounts rule requiring photo evidence for store credit on spoiled items."
-    },
-    {
-      "id": "R8",
-      "text": "Office customers (customer IDs starting office-) require Tom\u00e1s's approval in #office-orders first for any refund or change on an office order.",
+      "text": "Office customers (customer IDs starting with office-) require Tom\u00e1s's approval in the #office-orders channel for any refund or change on an office order.",
       "source": "persona:tomas",
       "default": false,
-      "reason": "Special handling rule for corporate/office accounts."
-    },
-    {
-      "id": "R9",
-      "text": "Customers often complain twice about the same box; merge the second ticket into the first and act once.",
-      "source": "persona:roisin",
-      "default": false,
-      "reason": "Duplicate ticket handling protocol."
+      "reason": "Governance and specialized handling for corporate client accounts."
     }
   ],
   "defaults": [
     {
       "id": "D1",
-      "text": "Standard customer tickets without specific order references should be acknowledged within standard support working hours.",
-      "reason": "Default assumption for general ticket triage workflow when no specific SLA is triggered.",
+      "text": "Standard automated handling for skips, pauses, and cancellations operates instantly provided requests are received before the respective delivery cutoff times.",
+      "reason": "Standard operational assumption to ensure system responsiveness for routine subscription changes.",
       "default": true
     },
     {
@@ -89,7 +61,7 @@
       "refund",
       "credit"
     ],
-    "source": "persona:aoife"
+    "source": "persona:tomas"
   },
   "reply": {
     "signature": "The Larkspur Pantry team",
@@ -97,7 +69,7 @@
     "source": "persona:roisin"
   },
   "rule_roles": {
-    "handoff": "R8"
+    "approval": "R5"
   },
   "documents": [
     "[allergens] Allergens\nTell us your allergens in your account; we never pack a meal containing one of them.\n\n[changes] Changing your box\nYou can skip, pause or change your box up to 48 hours before your delivery day. Missing or damaged items are refunded to your card; contact us within 7 days."

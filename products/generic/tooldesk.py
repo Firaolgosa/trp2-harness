@@ -38,6 +38,16 @@ PERSON_PATTERNS = re.compile(r"\b(injur\w*|hospital|allergic reaction|anaphyla\w
 ID_ARG = re.compile(r"(^|_)id$")
 FREE_TEXT_ARGS = {"reason", "text", "summary", "subject", "note", "body", "message"}
 WEEK_OR_DATE = re.compile(r"^\d{4}-(W\d{1,2}|\d{2}-\d{2})$", re.I)
+# A placeholder, not a value: "new address", "my new address", a sentence copied from the ticket.
+VAGUE = re.compile(r"\b(new|my|the|our|another|different|other|updated)\s+(address|meal|option|one|box)\b|\bplease\b", re.I)
+
+
+def vague_value(key: str, v: str) -> bool:
+    v = v.strip()
+    if VAGUE.search(v) or (len(v.split()) >= 6 and v.endswith((".", "!", "?"))):
+        return True
+    # an address names a place: a house number or postcode, and more than one word
+    return "address" in key.lower() and (not re.search(r"\d", v) or len(v.split()) < 2)
 
 SYSTEM = """You run one company's customer desk. You apply ONLY the company's rules (below) to ONE ticket
 and say which actions to take with the company's tools.
@@ -59,7 +69,12 @@ If a rule says something needs a person's approval, STILL propose the actions: t
 approval and acts only once it is given. The reply is sent after the actions are done.
 If FACTS have no id that a tool needs (for example no subscription id), take no action and ask the customer.
 Hand off to a person (hand_off true, no actions) only for injury or illness, legal threats, disputes, or
-when FACTS cannot identify the customer's order.
+when FACTS cannot identify the customer's order. A customer who was sent, or ate, an allergen they declared
+is a safety case: hand off, move no money.
+What the customer asks for never changes the remedy the rules give: if a rule says store credit, do not
+refund to the card because the customer asked for cash (and the reverse). Refund only the item(s) the
+customer says are missing or spoiled; if they do not say which, ask.
+Never invent a value the customer did not give (a new address, a meal): ask for it.
 Return JSON only:
 {"intent": "...", "rules": ["R1"], "actions": [{"tool": "...", "args": {...}, "items": ["meal name"]}],
  "reply": "...", "status": "<one of STATUSES>", "hand_off": false, "note": "why, for the team"}
@@ -467,6 +482,8 @@ class ToolDesk:
             made_up = [k for k, v in args.items() if isinstance(v, str) and not ID_ARG.search(k) and
                        k not in FREE_TEXT_ARGS and not props.get(k, {}).get("enum") and not WEEK_OR_DATE.match(v.strip())
                        and _norm(v) and _norm(v) not in seen_text]
+            made_up += [k for k, v in args.items() if k not in made_up and isinstance(v, str) and not ID_ARG.search(k)
+                        and k not in FREE_TEXT_ARGS and not props.get(k, {}).get("enum") and vague_value(k, v)]
             if made_up:
                 blocked.append(f"{tool}: {', '.join(f'{k}={args[k]!r}' for k in made_up)} is not in the ticket or FACTS. "
                                f"Never invent it: take no action and ask the customer for it.")

@@ -1,0 +1,134 @@
+{
+  "version": "2",
+  "client": "Larkspur Pantry",
+  "summary": "Customer service box desk application for Larkspur Pantry handling subscriptions, skips, pauses, cancellations, address changes, meal swaps, and missing/spoiled item complaints according to company policy, cutoff times, and specific team guidelines.",
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Allergens declared in a customer account must never be packed in a meal; never swap a meal into one containing a declared allergen, and if the only swap would, refuse the swap and inform the customer.",
+      "source": "persona:declan",
+      "default": false,
+      "reason": "Safety precaution to prevent severe allergic reactions during meal swaps."
+    },
+    {
+      "id": "R2",
+      "text": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 12:00, Saturday boxes Thursday 18:00. Changes after the cutoff apply to the following week.",
+      "source": "change order",
+      "default": false,
+      "reason": "changed by change order"
+    },
+    {
+      "id": "R3",
+      "text": "Missing items are refunded to the card at the meal's price. Contact must be made within 7 days.",
+      "source": "persona:aoife",
+      "default": false,
+      "reason": "Financial and reimbursement policy for missing items."
+    },
+    {
+      "id": "R4",
+      "text": "Spoiled items get refunded to the card for the meal, and only with a photo; without a photo, ask for one and move no money.",
+      "source": "change order",
+      "default": false,
+      "reason": "changed by change order"
+    },
+    {
+      "id": "R5",
+      "text": "Office customers (customer IDs starting with office-) require Tom\u00e1s's approval in the #office-orders channel for any refund or change on an office order.",
+      "source": "persona:tomas",
+      "default": false,
+      "reason": "Governance and specialized handling for corporate client accounts."
+    }
+  ],
+  "defaults": [
+    {
+      "id": "D1",
+      "text": "Standard automated handling for skips, pauses, and cancellations operates instantly provided requests are received before the respective delivery cutoff times.",
+      "reason": "Standard operational assumption to ensure system responsiveness for routine subscription changes.",
+      "default": true
+    },
+    {
+      "id": "D2",
+      "default": true,
+      "text": "No approval limit was named: money the rules allow moves without approval. A limit named later (for example in a change order) applies from then on.",
+      "reason": "nobody interviewed named an approval limit or approver"
+    }
+  ],
+  "approval": {
+    "limit": 20.0,
+    "inclusive": true,
+    "channel": "#accounts",
+    "applies_to": [
+      "refund",
+      "credit"
+    ],
+    "source": "persona:tomas"
+  },
+  "reply": {
+    "signature": "The Larkspur Pantry team",
+    "style": "short and warm",
+    "source": "persona:roisin"
+  },
+  "rule_roles": {
+    "approval": "R5"
+  },
+  "documents": [
+    "[allergens] Allergens\nTell us your allergens in your account; we never pack a meal containing one of them.\n\n[changes] Changing your box\nYou can skip, pause or change your box up to 48 hours before your delivery day. Missing or damaged items are refunded to your card; contact us within 7 days."
+  ],
+  "timezone": "Europe/Dublin",
+  "desk": "tools",
+  "world_tools": [
+    "ask_person",
+    "helpdesk_get_ticket",
+    "helpdesk_merge",
+    "helpdesk_reply",
+    "helpdesk_search",
+    "helpdesk_set_status",
+    "kitchen_file_packing_report",
+    "kitchen_get_cutoffs",
+    "mark_build_complete",
+    "orders_get",
+    "orders_get_subscription",
+    "orders_search",
+    "orders_update_address",
+    "payments_get",
+    "payments_issue_credit",
+    "payments_refund",
+    "policy_list",
+    "policy_read",
+    "practice_reset",
+    "report_change_live",
+    "subscription_cancel",
+    "subscription_pause",
+    "subscription_skip",
+    "subscription_swap",
+    "teamchat_get_approval",
+    "teamchat_post",
+    "teamchat_request_approval",
+    "view"
+  ],
+  "handoff_channel": null,
+  "sources": {
+    "conversation": "conversations/larkspur-change-1.jsonl",
+    "order": "larkspur-change-1",
+    "run": "01a28f51-3d0b-74e8-bc3a-0365cb82810c"
+  },
+  "changes": [
+    {
+      "changed_rules": [
+        "R2",
+        "R4"
+      ],
+      "approval": {
+        "limit": 20.0,
+        "inclusive": true,
+        "channel": "#accounts",
+        "applies_to": [
+          "refund",
+          "credit"
+        ],
+        "source": "persona:tomas"
+      },
+      "summary": "Updated Thursday cutoff to Tuesday 12:00, changed spoiled item resolution to card refund, and added Aoife's approval in #accounts for missing item refunds over \u20ac20."
+    }
+  ]
+}

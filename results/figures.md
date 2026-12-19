@@ -1,6 +1,6 @@
 # Figures (generated)
 
-Written by `python tools/report.py` at 2026-12-19T16:31Z from the files named under each table. Times are UTC wall clock on the harness machine; Sim Hours' virtual time is in the delivery records.
+Written by `python tools/report.py` at 2026-12-19T18:21Z from the files named under each table. Times are UTC wall clock on the harness machine; Sim Hours' virtual time is in the delivery records.
 
 ## Deliveries per run
 
@@ -16,6 +16,7 @@ Source: `deliveries/<run_id>.jsonl` (one line per delivery and its answer).
 | `01a27ee7-a240-718a-a197-0ae66e652943` | 2026-12-16 13:08 | 47 | 12 | 35 | 0 | v1.0.0: 19, v1.1.0: 28 |
 | `01a28eb9-16f8-7402-8f4c-11a4313315de` | 2026-12-19 14:38 | 185 | 17 | 168 | 0 | v1.0.0: 185 |
 | `01a28ef1-15c1-75b2-8548-a6c197591eff` | 2026-12-19 15:38 | 142 | 96 | 46 | 0 | v1.0.0: 142 |
+| `01a28f51-3d0b-74e8-bc3a-0365cb82810c` | 2026-12-19 17:22 | 218 | 187 | 31 | 0 | v1.0.0: 143, v1.1.0: 75 |
 | `check-run_id` | 2026-12-15 15:05 | 2 | 0 | 0 | 2 | vNone: 2 |
 | `unknown` | 2026-12-16 09:39 | 18 | 11 | 0 | 7 | v1.1.0: 11, vNone: 7 |
 
@@ -153,6 +154,23 @@ Build stages total: 262.3 s, 0.0000 USD.
 
 Build stages total: 201.4 s, 0.0084 USD.
 
+### Run `01a28f51-3d0b-74e8-bc3a-0365cb82810c`
+
+| order | stage | harness | model | tokens in | tokens out | cost USD | seconds | outcome |
+|---|---|---|---|---|---|---|---|---|
+| larkspur-order-1 | discover | model-planned-questions | google/gemini-3.5-flash-lite | 3907 | 2003 | 0.0062 | 136.577 | 55 answers |
+| larkspur-order-1 | mold | mold-writer | google/gemini-3.5-flash-lite | 3859 | 714 | 0.0029 | 8.383 | 5 rules, 2 defaults |
+| - | push | git | none | 0 | 0 | 0.0000 | 3.97 | pushed 406afc0c2b05 v1.0.0 to refs/heads/products/larkspur-pantry-8281 |
+| larkspur-order-1 | implement | mold-builder | none | 0 | 0 | 0.0000 | 4.857 | ok |
+| larkspur-order-1 | evaluate | holdout-checks | none | 0 | 0 | 0.0000 | 0.536 | pass |
+| larkspur-order-1 | deploy | in-process | none | 0 | 0 | 0.0000 | 5.213 | live v1.0.0 |
+| - | push | git | none | 0 | 0 | 0.0000 | 3.417 | pushed 617f88485829 v1.1.0 to refs/heads/products/larkspur-pantry-8281 |
+| larkspur-change-1 | implement | mold-builder | google/gemini-3.5-flash-lite | 3890 | 560 | 0.0026 | 13.692 | ok |
+| larkspur-change-1 | evaluate | holdout-checks | none | 0 | 0 | 0.0000 | 0.64 | pass |
+| larkspur-change-1 | deploy | in-process | none | 0 | 0 | 0.0000 | 12.528 | live v1.1.0 |
+
+Build stages total: 189.8 s, 0.0117 USD.
+
 ## Model calls
 
 Source: `ledger/model_calls.jsonl` (every attempt, including refused ones). Calls recorded before run tagging was added are grouped as `untagged`.
@@ -163,6 +181,7 @@ Source: `ledger/model_calls.jsonl` (every attempt, including refused ones). Call
 | `01a28d78-65ae-7657-be3a-4332a4c4d9d9` | 3 | 3 | 0 | 0 | 7475 | 3305 | 0.0000 | 3229 |
 | `01a28eb9-16f8-7402-8f4c-11a4313315de` | 236 | 156 | 70 | 10 | 270156 | 26391 | 0.0000 | 1455 |
 | `01a28ef1-15c1-75b2-8548-a6c197591eff` | 295 | 268 | 0 | 27 | 491983 | 36945 | 0.2399 | 1547 |
+| `01a28f51-3d0b-74e8-bc3a-0365cb82810c` | 409 | 406 | 0 | 3 | 724175 | 52572 | 0.3487 | 1713 |
 
-Calls by purpose: decide 525, halden.extract 275, discover 6, mold 3
+Calls by purpose: decide 930, halden.extract 275, discover 8, mold 5
 

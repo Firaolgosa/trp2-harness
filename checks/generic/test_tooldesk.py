@@ -124,6 +124,20 @@ class MadeUpValues(unittest.TestCase):
                                  "reply": "Updated", "status": "solved"}, facts, ctx)
         self.assertEqual(len(plan["actions"]), 1)
 
+    def test_placeholder_copied_from_the_ticket_is_not_an_address(self):
+        # run 01a28f51: the ticket said "Please send my next box to my new address." and the desk wrote
+        # "new address" (or the whole sentence) as the address.
+        d, w = desk()
+        facts, ctx = run(facts_for(d, "LR-3"))
+        facts = {**facts, "ticket_text": "Please send my next box to my new address."}
+        for bad in ("new address", "New Address", "Please send my next box to my new address.", "Kinsale"):
+            plan, blocked = d.guard({"actions": [{"tool": "orders_update_address", "args": {"order_id": "LRO-3", "address": bad}}],
+                                     "reply": "Updated", "status": "solved"}, facts, ctx)
+            self.assertEqual(plan["actions"], [], bad); self.assertIn("Never invent", " ".join(blocked))
+        from products.generic.tooldesk import vague_value
+        self.assertFalse(vague_value("address", "22 Ocean Rd, Kinsale"))
+        self.assertFalse(vague_value("meal", "Lemon Salmon"))
+
 
 class Allergens(unittest.TestCase):
     def test_swap_into_declared_allergen_refused(self):
