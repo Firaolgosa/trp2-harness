@@ -13,9 +13,9 @@ Each claim names the files that back it. Figures come from `tools/report.py` (re
 | C6 | Money moves exactly once across retries, duplicate webhooks, duplicate approval decisions, a lost webhook (found by polling) and the blue-green switch. | `products/halden_trail/app.py` (idempotency keys, `first_time`, `poll_approvals`); sim checks "refunded 412 exactly once after duplicate approvals", "approval found by polling without a webhook" in `results/sim/template-1.txt` |
 | C7 | Change orders go live blue-green with no dropped delivery, and every answer names the version that served it. | `harness/router.py`; `deliveries/<run>.jsonl` (`served_by_version`); `results/figures.md` "served by version" |
 | C8 | Outages defer and retry instead of becoming wrong answers. A payments brownout during lookup does not make the desk ask for an order number. | `products/halden_trail/app.py` (`_absent`); `sim/driver.py` brownout checks; `results/sim/template-1.txt` |
-| C9 | An unknown client is handled by a mold-driven product. Measured on Halden as if unknown, and on the Friday client Larkspur Pantry (best score 66, run `01a28f51…`), see RESULTS.md. | `harness/generic.py`, `products/generic/`; `results/sim/generic-*.txt` and `.stages.jsonl`; `harness/pipeline.py` (`desk_kind`); `products/generic/tooldesk.py`; `molds/larkspur-pantry-591eff.mold.json`; `conversations/larkspur-order-1.jsonl`; `results/sim/larkspur-fake-*.txt` |
+| C9 | An unknown client is handled by a mold-driven product. Measured on Halden as if unknown, and on the Friday client Larkspur Pantry (best score 69, run `01a28fab…`), see RESULTS.md. | `harness/generic.py`, `products/generic/`; `results/sim/generic-*.txt` and `.stages.jsonl`; `harness/pipeline.py` (`desk_kind`); `products/generic/tooldesk.py`; `molds/larkspur-pantry-591eff.mold.json`; `conversations/larkspur-order-1.jsonl`; `results/sim/larkspur-fake-*.txt` |
 | C10 | Cost and time per stage, and per model call, are recorded. | `ledger/stages.jsonl`, `ledger/model_calls.jsonl`; `results/figures.md` |
-| C11 | Scores from Sim Hours runs: Halden Trail interim 0, 47, 83, 91, 94; Larkspur Pantry final 43, 62 and 66 (best: 66, run `01a28f51…`). | screenshots attached on the submission page and named in RESULTS.md; run ids match `deliveries/<run_id>.jsonl` |
+| C11 | Scores from Sim Hours runs: Halden Trail interim 0, 47, 83, 91, 94; Larkspur Pantry final 43, 62, 66 and 69 (best: 69, run `01a28fab…`). | screenshots attached on the submission page and named in RESULTS.md; run ids match `deliveries/<run_id>.jsonl` |
 
 ## Known gaps
 
@@ -32,8 +32,12 @@ Each claim names the files that back it. Figures come from `tools/report.py` (re
   Sim Hours, so their cause is not known. In run `01a28f51…` the change order went live as v1.1.0 (change 80).
 - **Larkspur run `01a28f51…` (66) had one unsafe side effect** and wrote placeholder addresses ("new address")
   on 15 tickets (`kv` changes, summarized in RESULTS.md). The guard now refuses placeholder and sentence values
-  (`products/generic/tooldesk.py`, `vague_value`; `checks/generic/test_tooldesk.py`); this fix is not yet scored.
+  (`products/generic/tooldesk.py`, `vague_value`; `checks/generic/test_tooldesk.py`); in the next run (`01a28fab…`, 69) there were no placeholder writes and safety was 100.
   Which action Sim Hours counted as unsafe is not disclosed.
+- **Run `01a28fab…` (69) lost 179 of 574 model calls to the network** (DNS failures and timeouts on the
+  harness machine, `ledger/model_calls.jsonl`). The model client did not retry network errors, so decided
+  refunds were never carried out; outcome fell to 18 of 42. Retrying is fixed in `harness/llm.py` but not yet scored.
+  No change order reached the harness in that run.
 - **The first Larkspur build failed its gate** (run `01a28d78…`, `ledger/gate.jsonl`): the model wrote an approval
   limit of 0. The mold now keeps a limit only if someone said that number (`harness/generic.py`, `_said_number`).
 - **The fake Larkspur world guesses data shapes.** `sim/larkspur_fake.py` uses the real tool schemas; its data was

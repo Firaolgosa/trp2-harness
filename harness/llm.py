@@ -122,6 +122,21 @@ def _semaphore() -> asyncio.Semaphore:
     return _sem
 
 
+_http = None
+_http_loop = None
+
+
+def _client():
+    """One client for the process: connections (and the DNS lookup) are reused between calls."""
+    global _http, _http_loop
+    loop = asyncio.get_running_loop()
+    if _http is None or _http.is_closed or _http_loop is not loop:
+        _http_loop = loop
+        _http = httpx.AsyncClient(timeout=httpx.Timeout(20, connect=8),
+                                  limits=httpx.Limits(max_keepalive_connections=8, keepalive_expiry=60))
+    return _http
+
+
 def _record(rec):
     from . import ledger
     rec.setdefault("run_id", ledger.CURRENT_RUN.get("id"))
@@ -166,6 +181,10 @@ async def _once(c, base, key, model, system, user, purpose, reasoning=False, tem
         rec.update(ok=True, ms=int((time.time() - t0) * 1000), tokens_in=ti, tokens_out=to, cost_usd=round(cost, 6))
         m = re.search(r"\{.*\}", text or "", re.S)
         return (json.loads(m.group(0)) if m else None), 200, None
+    except (httpx.TransportError, httpx.TimeoutException) as e:
+        # the network, not the model: a lookup failure, a timeout, a dropped connection. Worth another try.
+        rec.update(ok=False, ms=int((time.time() - t0) * 1000), error=repr(e)[:300])
+        return None, "net", None
     except Exception as e:
         rec.update(ok=False, ms=int((time.time() - t0) * 1000), error=repr(e)[:300])
         return None, None, None
@@ -188,13 +207,22 @@ async def chat_json(system: str, user: str, *, purpose: str, model: Optional[str
         models.append(os.environ["LLM_FALLBACK_MODEL"])
     deadline = time.time() + budget_s
     async with _semaphore():
-        async with httpx.AsyncClient(timeout=20) as c:
+        c = _client()
+        if True:
             attempt = 0
             while time.time() < deadline:
                 m = models[attempt % len(models)]       # alternate: each model has its own quota
                 out, status, retry_after = await _once(c, base, key, m, system, user, purpose, reasoning, temperature)
                 if status == 200 or status is None:
                     return out
+                if status == "net":
+                    global _http
+                    try:
+                        await _http.aclose()         # a fresh connection (and lookup) on the next try
+                    except Exception:
+                        pass
+                    _http = None
+                    c = _client()
                 attempt += 1
                 try:
                     wait = float(retry_after) if retry_after else 0
