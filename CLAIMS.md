@@ -43,8 +43,10 @@ Each claim names the files that back it. Figures come from `tools/report.py` (re
 - **The fake Larkspur world guesses data shapes.** `sim/larkspur_fake.py` uses the real tool schemas; its data was
   guessed at first and then corrected from what the real run returned (string prices, orders without lines,
   customers without subscriptions). The tool desk has holdout checks but no planted-bug run yet.
-- **The Friday product repository's `main`** still points at the first (gate-failed) build: later runs' pushes to
-  `main` were not fast-forwards, so each later product is on its own branch `products/<product>` (`RELEASES.md`).
+- **The Friday product repository's `main` was set by hand.** The harness's pushes to `main` after the first
+  (gate-failed) build were not fast-forwards, so each product is on its own branch `products/<product>`
+  (`RELEASES.md`). After the final, `main` was moved to the best run's product (`01a28fab…`, 69) and a README
+  was added by hand; the first build is still on `products/larkspur-pantry-c4d9d9`.
 - **The model service changed during the final** from the Gemini free tier to OpenRouter (same model), after 70 of
   236 calls were refused in run `01a28eb9…` (`results/figures.md`).
 

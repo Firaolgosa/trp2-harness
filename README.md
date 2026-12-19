@@ -77,8 +77,8 @@ The harness creates each product repository under `<workspace>/products/<product
 - a commit per release, naming the run, the order and the issue.
 
 The published copies:
-- Halden Trail: https://github.com/Firaolgosa/trp2-halden-trail (`main` is the 94-point run; `runs/<product_id>` holds every run's product)
-- Friday scenario (Larkspur Pantry): https://github.com/Firaolgosa/trp2-friday-product. The harness pushed each run's product to `products/<product_id>`. The submitted run (`01a28ef1…`, score 62) is `products/larkspur-pantry-591eff`. Each product's mold is also copied to `molds/` in this repository.
+- Halden Trail: https://github.com/Firaolgosa/trp2-halden-trail (`main` is the 94-point run; `runs/<product_id>` holds every run's product; its README lists each run's score)
+- Friday scenario (Larkspur Pantry): https://github.com/Firaolgosa/trp2-friday-product. The harness pushed each run's product to `products/<product_id>`. `main` is the best run's product (`01a28fab…`, score 69, also `products/larkspur-pantry-e5b827`); its README lists every run's branch and score. Each product's mold is also copied to `molds/` in this repository.
 
 ## Credit
 
