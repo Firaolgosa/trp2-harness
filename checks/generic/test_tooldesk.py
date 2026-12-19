@@ -66,6 +66,52 @@ class Guard(unittest.TestCase):
         self.assertEqual(plan["actions"], []); self.assertTrue(plan["hand_off"])
 
 
+class RealShapes(unittest.TestCase):
+    """Order shapes as Sim Hours serves them: string line prices, fee lines, orders without lines."""
+
+    def test_amounts_come_from_line_prices(self):
+        d, w = desk()
+        facts, ctx = run(facts_for(d, "LK-1"))
+        ok = d.allowed_amounts(facts)
+        self.assertIn(1250, ok); self.assertIn(5900, ok)          # one meal; the whole box
+        self.assertNotIn(1300, ok); self.assertNotIn(29999, ok)
+
+    def test_no_line_prices_no_money(self):
+        d, w = desk()
+        facts, ctx = run(facts_for(d, "LR-3"))
+        plan, blocked = d.guard({"actions": [{"tool": "payments_refund", "args": {"order_id": "LRO-3", "amount": 3711, "reason": "x"}}],
+                                 "reply": "Refunded", "status": "solved"}, facts, ctx)
+        self.assertEqual(plan["actions"], []); self.assertIn("no item prices", " ".join(blocked))
+
+    def test_scoped_approval_rule_holds_office_money(self):
+        mold = {**MOLD, "rules": [{"id": "R5", "text": "Any refund or change on an office customer order (customer IDs "
+                                   "starting with 'office-') requires Tomas's approval in the #office-orders channel first."}]}
+        d, w = desk(mold)
+
+        async def propose(tid, prompt, i):
+            return {"actions": [{"tool": "payments_refund", "args": {"order_id": "LKO-6", "amount": 1900, "reason": "x"}}],
+                    "reply": "Refunded 19.00.", "status": "solved"}
+        d.propose = propose
+        run(d.handle({"kind": "ticket.created", "virtual_now": NOW, "payload": {"ticket_id": "LK-6", "order_id": "LKO-6"}}))
+        self.assertEqual(w.done("payments_refund"), [])
+        self.assertEqual([a["channel"] for a in w.approvals.values()], ["#office-orders"])
+
+    def test_refused_action_is_redecided_not_retried_forever(self):
+        d, w = desk()
+        n = []
+
+        async def propose(tid, prompt, i):
+            n.append(prompt)
+            if "refused by the system" in prompt:
+                return {"actions": [], "reply": "Could you send us your subscription details?", "status": "pending"}
+            return {"actions": [{"tool": "subscription_pause", "args": {"subscription_id": "cust-LR3", "until_week": "2026-W13"}}],
+                    "reply": "Paused.", "status": "solved"}
+        d.propose = propose
+        out = run(d.handle({"kind": "ticket.created", "virtual_now": NOW, "payload": {"ticket_id": "LR-3", "order_id": "LRO-3"}}))
+        self.assertEqual(out["status"], "handled"); self.assertEqual(len(n), 2)
+        self.assertIn("subscription details", w.done("helpdesk_reply")[0]["text"])
+
+
 class Allergens(unittest.TestCase):
     def test_swap_into_declared_allergen_refused(self):
         d, w = desk()

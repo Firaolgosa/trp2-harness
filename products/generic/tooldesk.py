@@ -53,8 +53,11 @@ Steps:
 5. Propose actions using only TOOLS, with every required argument. No action that the rules forbid.
    If something must be asked for first (a photo, which meal), take no action and ask in the reply.
 6. Write a short, warm reply that says exactly what was done (and which week), without a signature.
+If a rule says something needs a person's approval, STILL propose the actions: the system asks for the
+approval and acts only once it is given. The reply is sent after the actions are done.
+If FACTS have no id that a tool needs (for example no subscription id), take no action and ask the customer.
 Hand off to a person (hand_off true, no actions) only for injury or illness, legal threats, disputes, or
-when FACTS cannot identify the customer's order or subscription.
+when FACTS cannot identify the customer's order.
 Return JSON only:
 {"intent": "...", "rules": ["R1"], "actions": [{"tool": "...", "args": {...}, "items": ["meal name"]}],
  "reply": "...", "status": "<one of STATUSES>", "hand_off": false, "note": "why, for the team"}
@@ -90,6 +93,29 @@ def sign(reply: str, sig: str) -> str:
     return f"{body}\n\n{sig}" if body else sig
 
 
+def refused(e: WorldError) -> bool:
+    """The world understood the call and said no (bad id, bad arguments): retrying the same call cannot help."""
+    p = str(e.payload).lower()
+    if any(m in p for m in ("connection", "timeout", "503", "502", "unavailable", "brownout", "busy", "overload", "mcperror")):
+        return False
+    return any(m in p for m in ("unknown", "invalid", "not_found", "not found", "check arguments", "error"))
+
+
+def scoped_approvals(mold: dict) -> List[dict]:
+    """Approval rules that apply to a kind of customer, read from the mold's rules: e.g. "customer ids
+    starting with 'office-' need Tomás's approval in #office-orders". Each gives a prefix and a channel."""
+    out = []
+    for r in mold.get("rules") or []:
+        t = str(r.get("text", "")) if isinstance(r, dict) else ""
+        if "approv" not in t.lower():
+            continue
+        m = re.search(r"(?:start|begin)\w*\s+with\s+['\"‘’“”]?([A-Za-z0-9_.-]+?)['\"‘’“”]?[\s),.]", t + " ", re.I)
+        ch = re.search(r"(#[A-Za-z0-9_-]+)", t)
+        if m and ch:
+            out.append({"prefix": m.group(1).lower(), "channel": ch.group(1), "rule": f"{r.get('id')}: {t[:300]}"})
+    return out
+
+
 def _norm(s) -> str:
     return re.sub(r"[^a-z0-9]+", " ", str(s).lower()).strip()
 
@@ -103,6 +129,7 @@ class ToolDesk:
         self.locks: Dict[str, asyncio.Lock] = {}
         self._poller = None
         self._cache: Dict[str, Any] = {}
+        self.scoped = scoped_approvals(mold)
 
     # ------------------------------------------------------------------ catalog
     @property
@@ -288,11 +315,10 @@ class ToolDesk:
         log.info("proposal %s/%d %s", tid, i, json.dumps(p, default=str)[:3000])
         return p
 
-    async def decide(self, tid, d, facts, ctx) -> dict:
+    async def decide(self, tid, d, facts, ctx, extra="") -> dict:
         text = json.dumps(facts.get("helpdesk_get_ticket"), default=str)
         if PERSON_PATTERNS.search(text):
             return self.handoff_plan("ticket mentions injury, illness, legal action or a dispute")
-        extra = ""
         for attempt in range(2):
             prompt = self.prompt(d, facts, ctx, extra)
             first = await self.propose(tid, prompt, 0) or await self.propose(tid, prompt, 9)
@@ -302,15 +328,16 @@ class ToolDesk:
                 raise ModelUnavailable("no decision from the model; the delivery will be retried")
             plan, blocked = self.guard(first, facts, ctx)
             if blocked and attempt == 0:
-                extra = " ".join(blocked) + " Decide again with this fact."
+                extra = (extra + " " + " ".join(blocked) + " Decide again with this fact.").strip()
                 continue
             if blocked:
                 return self.handoff_plan("proposal blocked twice: " + " ".join(blocked))
             if any(self.money_tool(a["tool"]) for a in plan["actions"]):
-                votes = [plan]
+                votes, missing = [plan], 0
                 for i in (1, 2):
                     p = await self.propose(tid, prompt, i)
                     if p is None:
+                        missing += 1
                         continue
                     g, b = self.guard(p, facts, ctx)
                     if not b:
@@ -322,7 +349,7 @@ class ToolDesk:
                         plan["note"] += f" [money agreed by {sigs.count(best)} proposals]"
                         break
                 else:
-                    if FINAL_TRY.get() or len(votes) >= 2:
+                    if FINAL_TRY.get() or missing < 2:
                         return self.handoff_plan("independent proposals disagreed on the money")
                     raise ModelUnavailable("no second proposal for a money decision; retrying")
             return plan
@@ -345,31 +372,46 @@ class ToolDesk:
                 ids.add(str(v))
         return ids
 
-    def prices(self, facts) -> List[int]:
-        """Prices in the facts, in minor units: integers as given, decimals times 100."""
+    @staticmethod
+    def _minor(v) -> Optional[int]:
+        try:
+            d = float(str(v).replace("€", "").replace("$", "").replace("£", "").strip())
+        except ValueError:
+            return None
+        if isinstance(v, int) and not isinstance(v, bool):
+            return v                             # integers are already minor units
+        return int(round(d * 100))
+
+    def lines(self, facts) -> List[tuple]:
+        """(unit price in minor units, quantity) for every order line in the facts."""
         out = []
-        for path, k, v in _walk({k: v for k, v in facts.items() if k != "helpdesk_get_ticket"}):
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
-                continue
-            if re.search(r"price|amount|cost|total|value|paid", str(k), re.I):
-                cents = "cents" in str(k).lower() or "minor" in str(k).lower()
-                if isinstance(v, int) and (cents or v >= 100):
-                    out.append(int(v))
-                if not cents:
-                    out.append(int(round(v * 100)))
-        return sorted(set(out))[:24]
+        for _, _, v in _walk({k: v for k, v in facts.items() if k != "helpdesk_get_ticket"}):
+            if isinstance(v, dict) and any(k in v for k in ("price", "unit_price", "price_cents")) and \
+                    any(k in v for k in ("item", "name", "meal", "qty", "quantity", "sku")):
+                raw = v.get("price_cents", v.get("unit_price", v.get("price")))
+                cents = self._minor(raw) if "price_cents" not in v else int(raw)
+                q = v.get("qty", v.get("quantity", 1))
+                try:
+                    q = max(1, int(q))
+                except (TypeError, ValueError):
+                    q = 1
+                if cents and cents > 0:
+                    out.append((cents, q))
+        return out
+
+    def prices(self, facts) -> List[int]:
+        return sorted({c for c, _ in self.lines(facts)})
 
     def allowed_amounts(self, facts) -> set:
-        ps = self.prices(facts)
-        ok = set()
-        for p in ps:
-            ok.update(p * q for q in range(1, 3))
-        small = ps[:12]
-        for r in range(2, 4):
-            for combo in itertools.combinations(small, r):
-                ok.add(sum(combo))
-        cap = max(ps) if ps else 0              # never more than the largest total in the facts
-        return {a for a in ok if a <= cap}
+        """Amounts that are a whole number of items at their line prices: never an order total typed by
+        a customer, and nothing at all when the facts carry no line prices (then ask which item)."""
+        ok = {0}
+        for cents, q in self.lines(facts)[:16]:
+            ok = {a + cents * n for a in ok for n in range(0, min(q, 20) + 1)}
+            if len(ok) > 20000:
+                break
+        ok.discard(0)
+        return ok
 
     def meal_allergens(self, facts, meal) -> Optional[set]:
         want = _norm(meal)
@@ -406,7 +448,8 @@ class ToolDesk:
                 continue
             props = self.props(tool)
             args = {k: v for k, v in args.items() if k in props and k != "idempotency_key"}
-            missing = [r for r in self.required(tool) if r != "idempotency_key" and r not in args]
+            missing = [r for r in self.required(tool) if r != "idempotency_key" and
+                       (r not in args or str(args[r]).strip() == "")]
             if missing:
                 blocked.append(f"{tool} is missing {missing}.")
                 continue
@@ -428,9 +471,13 @@ class ToolDesk:
                 if not (ctx.get("order_id") or any("order" in t for t in facts)):
                     blocked.append("No order in FACTS: money cannot move.")
                     continue
+                if not allowed:
+                    blocked.append("FACTS show no item prices for this order: move no money; ask the customer which "
+                                   "item(s) and say the team will check, or hand off.")
+                    continue
                 if args.get("amount", 0) <= 0 or args["amount"] not in allowed:
-                    blocked.append(f"{tool} amount {args.get('amount')} is not a price in FACTS "
-                                   f"(prices in minor units: {self.prices(facts)}).")
+                    blocked.append(f"{tool} amount {args.get('amount')} is not a whole number of items at the order's "
+                                   f"line prices (minor units: {self.lines(facts)}). Customer-written amounts are never used.")
                     continue
             if "meal" in args:
                 meal_a = self.meal_allergens(facts, args["meal"])
@@ -486,12 +533,36 @@ class ToolDesk:
         ctx = plan.get("ctx") or ctx
         if plan.get("hand_off"):
             await self.tell_team(tid, plan["note"])
-        amount = self.over_limit(plan)
-        if amount and plan["actions"]:
-            return await self.ask_approval(tid, plan, ctx, amount, d)
-        for a in plan["actions"]:
-            await self.act(tid, a, ctx, d)
+        money = sum(int(a["args"].get("amount", 0)) for a in plan["actions"] if self.money_tool(a["tool"]))
+        scope = self.scope_for(ctx)
+        if plan["actions"] and (self.over_limit(plan) or scope):
+            return await self.ask_approval(tid, plan, ctx, money, d, channel=(scope or {}).get("channel"),
+                                           why=(scope or {}).get("rule"))
+        try:
+            for a in plan["actions"]:
+                await self.act(tid, a, ctx, d)
+        except WorldError as e:
+            if not refused(e):
+                raise                          # outage: retry later, the saved plan is finished then
+            if plan.get("redecided"):
+                plan = {**self.handoff_plan(f"the system refused {a['tool']}: {str(e.payload)[:200]}"), "ctx": ctx}
+                self.store.put("plan", tid, plan)
+                await self.tell_team(tid, plan["note"])
+            else:
+                fact = (f"{a['tool']} with {a['args']} was refused by the system: {str(e.payload)[:200]}. "
+                        f"Do not repeat it; actions already done stay done.")
+                plan = await self.decide(tid, d, facts, ctx, extra=fact)
+                plan.update(ctx=ctx, redecided=True)
+                self.store.put("plan", tid, plan)
+                return await self.decide_and_act(tid, d, facts, ctx)
         return await self.finish(tid, plan)
+
+    def scope_for(self, ctx) -> Optional[dict]:
+        who = " ".join(str(ctx.get(k, "")) for k in ("customer", "customer_id", "customer_email")).lower()
+        for sc in self.scoped:
+            if any(w.startswith(sc["prefix"]) for w in who.split()):
+                return sc
+        return None
 
     async def finish(self, tid, plan) -> dict:
         if plan.get("reply"):
@@ -523,19 +594,22 @@ class ToolDesk:
                     log.warning("hand-off post failed: %s", e)
                     return
 
-    async def ask_approval(self, tid, plan, ctx, amount, d) -> dict:
+    async def ask_approval(self, tid, plan, ctx, amount, d, channel=None, why=None) -> dict:
         aid = self.store.get("approval_of", tid)
         if not aid:
             last = None
-            for ch in list(dict.fromkeys(filter(None, [self.store.get("channel", "approvals"), self.approval_channel,
-                                                       "#approvals", "approvals", "#accounts", "accounts"]))):
+            bare = [channel, channel.lstrip("#") if channel else None] if channel else \
+                [self.store.get("channel", "approvals"), self.approval_channel, "#approvals", "approvals", "#accounts", "accounts"]
+            for ch in list(dict.fromkeys(filter(None, bare))):
                 try:
                     r = await self.world.call(
                         "teamchat_request_approval", channel=ch, amount=amount,
                         subject=f"Ticket {tid}: {amount / 100:.2f}"[:200],
-                        reason=f"{plan.get('intent')}: {plan.get('note')} Rules {', '.join(plan.get('rules') or [])}."[:2000],
+                        reason=(f"{plan.get('intent')}: " + "; ".join(f"{a['tool']} {a['args']}" for a in plan["actions"]) +
+                                f". {why or ''} Rules {', '.join(plan.get('rules') or [])}.")[:2000],
                         idempotency_key=self.key(tid, "approval", ch))
-                    self.store.put("channel", "approvals", ch)
+                    if not channel:
+                        self.store.put("channel", "approvals", ch)
                     break
                 except WorldError as e:
                     last = e
@@ -635,8 +709,15 @@ class ToolDesk:
             try:
                 decision = str(data.get("decision") or data.get("status") or "").lower()
                 if decision == "approved":
-                    for a in plan["actions"]:
-                        await self.act(tid, a, plan.get("ctx") or {}, {"virtual_now": rec.get("virtual_now")})
+                    try:
+                        for a in plan["actions"]:
+                            await self.act(tid, a, plan.get("ctx") or {}, {"virtual_now": rec.get("virtual_now")})
+                    except WorldError as e:
+                        if not refused(e):
+                            raise
+                        note = f"approved, but the system refused {a['tool']}: {str(e.payload)[:200]}"
+                        await self.tell_team(tid, note)
+                        plan = {**self.handoff_plan(note), "intent": plan.get("intent")}
                     await self.finish(tid, plan)
                 else:
                     await self.tell_team(tid, f"approval {aid} was {decision}; no money moved")

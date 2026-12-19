@@ -157,6 +157,13 @@ def _num(x, default) -> Optional[Decimal]:
         return None if default is None else Decimal(str(default))
 
 
+def _said_number(x, text: str) -> bool:
+    """True if the amount appears in the text (as 50, 50.00, 50,00 or €50)."""
+    d = Decimal(str(x))
+    forms = {f"{d:.2f}", f"{d:.2f}".replace(".", ","), str(int(d)) if d == int(d) else f"{d}"}
+    return any(re.search(rf"(?<![\d.,]){re.escape(f)}(?![\d])", text) for f in forms)
+
+
 def _guess_limit(text: str) -> Optional[Decimal]:
     for pat in (r"limit[^$€£.]{0,40}[$€£]\s*([\d,]+(?:\.\d\d)?)",
                 r"(?:above|over|more than|exceed\w*)\s*[$€£]\s*([\d,]+(?:\.\d\d)?)",
@@ -200,6 +207,8 @@ async def synthesize_mold(view: dict, pages: dict, answers: list) -> dict:
                  "default": True} for i, d in enumerate(raw.get("defaults") or []) if isinstance(d, dict) and d.get("text")]
     ap = raw.get("approval") or {}
     limit = _num(ap.get("limit"), None)
+    if limit is not None and not _said_number(limit, said):
+        limit = None                            # a number nobody said is not a limit
     if not limit or limit <= 0:                 # a model's 0 or blank is not a limit anyone named
         limit = _guess_limit(said)
     channel = ap.get("channel") if ap.get("channel") and str(ap["channel"]).lstrip("#").lower() in said.lower() else None
@@ -252,7 +261,7 @@ async def apply_change(mold: dict, change_text: str) -> (dict, dict):
                              "reason": "change order text applied verbatim"})
         changed.append(f"R{nxt}")
     ap = raw.get("approval") or {}
-    if ap.get("limit") is not None:
+    if ap.get("limit") is not None and _num(ap["limit"], None) is not None and _said_number(_num(ap["limit"], None), change_text):
         new["approval"]["limit"] = float(_num(ap["limit"], new["approval"]["limit"]))
         new["approval"]["inclusive"] = bool(ap.get("inclusive", new["approval"].get("inclusive")))
     elif _guess_limit(change_text):
