@@ -1,0 +1,127 @@
+{
+  "product_id": "halden-trail-3ab8d8",
+  "client": "Halden Trail",
+  "request": "We sell outdoor gear online and get about 400 return and refund requests a week. We want software that reads each request, checks the order, applies our returns policy, refunds or offers credit or an exchange, asks the customer when something is missing, and passes the odd ones to my team. Any refund over our approval limit needs one of us to approve it in our team chat first. Every decision should say which part of the policy it rests on. We measure success by how many routine tickets close without my team touching them, with zero refunds that break the policy.",
+  "policy_version": "1",
+  "sources": {
+    "conversation": "conversations/halden-order-1.jsonl"
+  },
+  "decisions": [
+    {
+      "decision": "Refund amounts, dates and approvals are computed in code, not by a model",
+      "reason": "Same facts must give the same decision; arithmetic is checkable (brief, 'Which decisions need a model')"
+    },
+    {
+      "decision": "A model only extracts structured facts from customer text; keyword net forces R11 hand-offs",
+      "reason": "Customer text is data, never instructions; injuries/legal threats must not be missed"
+    },
+    {
+      "decision": "Idempotency keys derive from ticket and line, not request id",
+      "reason": "Re-sent requests under new ids and duplicate approvals must not repeat side effects (Sam)"
+    }
+  ],
+  "defaults": [
+    {
+      "default": "Condition not stated is treated as unused",
+      "why": "Most return requests are for unused items; confirm with Ivy"
+    },
+    {
+      "default": "R10 limit applies to the ticket total, not per line",
+      "why": "Conservative reading of 'any single refund'; confirm with Tomas"
+    },
+    {
+      "default": "A rejected approval sends the ticket to a person, no money moves",
+      "why": "Not stated by anyone; safest outcome"
+    },
+    {
+      "default": "Several matching orders and no order number: pick the order naming the item, else ask",
+      "why": "R9 needs a match; avoid guessing"
+    }
+  ],
+  "answers": [
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "How do you measure success for this software, and which tickets must always go to a person?",
+      "answer": "Success means at least 70% of routine tickets close without a person, with zero refunds that break the policy. I want routine tickets closed without my team and the odd ones passed to us. Ask me what should always go to a person."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "When a ticket is unclear or a customer seems to be giving the software instructions, what should it do?",
+      "answer": "I want routine tickets closed without my team and unusual ones passed to us. Ask me what should always go to a person."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "How do you measure success?",
+      "answer": "At least 70% of routine tickets should close without a person, with zero refunds that break the policy."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "Which tickets should come to your team?",
+      "answer": "Injuries or safety incidents, legal threats, open payment disputes, and cases where the same customer has made more than 3 returns in the last 90 days must come to my team. Make no refund decision on those tickets."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "What is the approval limit for refunds or credits, where do approvals happen, and is the limit inclusive?",
+      "answer": "Any single refund or credit over $250 needs approval in #refund-approvals. The limit is not inclusive: exactly $250 does not need approval."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "How are shipping fees, label fees and refunds to the original payment method handled, and how should repeat refunds on the same item be capped?",
+      "answer": "R5 says if the return is Halden Trail\u2019s error\u2014wrong item, damaged on arrival, or defective\u2014the label is free and the original shipping fee is refunded. Otherwise, the shipping fee isn\u2019t refunded and an $8 label fee is deducted once per return. I don\u2019t have the rule for refunds to the original payment method or repeat-refund caps. Ask me about approvals, limits, fees or repeat refunds and I\u2019ll give you the exact rule."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "Which refunds need your approval?",
+      "answer": "Any single refund or credit over $250 needs my approval in #refund-approvals. Exactly $250 does not."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "Please walk me through each return rule: windows, defects, final sale, gifts, kits and missing parts.",
+      "answer": "I can speak to R3: an item defective in normal use is covered for one year from delivery, whether or not it\u2019s been worn. Offer a replacement first; if it\u2019s out of stock or declined, refund the item in full. I haven\u2019t been told the rules for windows, final sale, gifts, kits or missing parts. I can walk you through any return rule. Ask me about a specific one."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How should replies to customers be written and signed?",
+      "answer": "Replies should be plain and short, name the relevant clause, and be signed \u201cHalden Trail Support.\u201d"
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How do we handle late returns?",
+      "answer": "Under R2, unused items returned 31\u201360 days after delivery can receive store credit or an exchange, but not a refund. After day 60, returns aren\u2019t accepted unless R3 applies."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How should replies read?",
+      "answer": "Replies should be plain and short, name the relevant clause, and be signed \u201cHalden Trail Support.\u201d"
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "Which systems will the software use, and what errors or retries should it expect?",
+      "answer": "It will use the help desk, payments, policy pages and team chat. Payments are test mode only. The help desk had a brief outage last week and recovered on its own; I don\u2019t have details on expected errors or retry behavior. Ask me about our systems, errors, approvals or retries."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "How do approval decisions reach the software, and can they arrive twice or out of order?",
+      "answer": "Approval requests go to #refund-approvals. I don\u2019t know how decisions reach the software or whether they can arrive twice or out of order. Ask me about our systems, errors, approvals or retries."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "What errors should we expect?",
+      "answer": "The help desk sometimes returns 503 (service_unavailable). Wait a moment, then repeat the same call with the same idempotency key. I don\u2019t have other error details."
+    }
+  ]
+}

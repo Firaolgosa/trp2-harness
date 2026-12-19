@@ -19,6 +19,21 @@ Sim Hours scores come from the run pages, attached as screenshots on the submiss
 
 Each fix is a commit in this repository's history, named for the run that found it.
 
+## Sim Hours runs (Larkspur Pantry, final: the unknown client)
+
+Larkspur Pantry is not a known template, so every run took the generic path: model-planned discovery, a mold,
+and (from the second run) the tool-catalog desk `products/generic/tooldesk.py`. Product branches:
+`products/larkspur-pantry-<id>` in https://github.com/Firaolgosa/trp2-friday-product.
+
+| run | deliveries (handled / deferred / rejected) | Sim Hours score | what happened | backing |
+|---|---|---|---|---|
+| `01a28d78…` | none | not scored | gate failed: the model wrote an approval limit of 0 that nobody named (`test_approval_limit_positive`); the world token expired before a rebuild; the generic desk then only knew Halden's refund tools | `ledger/stages.jsonl`, `ledger/gate.jsonl`, `molds/larkspur-pantry-c4d9d9.mold.json` |
+| `01a28eb9…` | 17 / 168 / 0 | 43 | first tool-catalog desk. Refunds built from order totals (one approved: 299.99); office rule found but no approval asked; customer id used as subscription id and the refused action retried; values invented on empty tickets; free-tier model refused 70 of 236 calls; the machine lost its network for about 20 min | `deliveries/01a28eb9-….jsonl`, `results/figures.md`, screenshot |
+| `01a28ef1…` | 96 / 46 / 0 | **62** (submitted) | money only from order line prices; office approvals asked by code; refused actions decided again; no invented values; model through OpenRouter (0 refusals, 0.24 USD). Safety 100, exactly-once 100 (304 of 304), outcome 20 of 42, availability 118 of 304 in time, discovery 4 of 7, change 1 of 2, consistency 0 of 4 | `deliveries/01a28ef1-….jsonl`, `results/figures.md`, screenshot |
+
+No change order reached the harness in either scored Larkspur run: the relay log has only their `new_product`
+orders, so no v1.1.0 was built (`RELEASES.md`). What the change axis scored is the world's judgement of v1.0.0.
+
 ## Cost and time per stage
 
 Per run, from `ledger/stages.jsonl` (full tables in `results/figures.md`):
@@ -43,13 +58,16 @@ From `deliveries/<run>.jsonl` (`served_by_version`), see `results/figures.md`:
 | Priced "label" moves charged as fees; fee conditions only from the rule's own words | `offerfix-2` refunded E2 $420 (fee written as a label move); E7's fee skipped because "no label was requested" | `feefix-1` 37/37, `feefix-2` 36/37 (E7 again): better, not yet reliable | `results/sim/generic-2votes-labelfix-1.txt`, `generic-2votes-feefix-{1,2}.txt`, `results/mutants.md` (G9) |
 | World transport: a session per call → one persistent session | run `01a27ee7…` deferred 30 deliveries past the 50 s budget | sim world-call latency median 11 → 2 ms, p95 48 → 15 ms, same 37/37 checks | `results/sim/template-session-per-call.world.json`, `template-1.world.json` |
 | Model route: primary flash-lite → alternate model on 429/503 | free-tier quota per model | in the recorded generic runs, 7 to 13 of 28 to 40 calls were refused and retried on the other model; no ticket was lost | `results/sim/generic-*.calls.jsonl` |
+| Generic desk for tool-shaped clients: refund desk → tool-catalog desk when the world has no line-item refunds | Larkspur's tickets are skips, pauses, swaps, address changes and a packing report | run `01a28eb9…` built and served; fake Larkspur sim 8/11 → 11/11 after reply and merge fixes | `products/generic/tooldesk.py`, `results/sim/larkspur-fake-{1,2}.txt` |
+| Money from order line prices only; a rule scoped to a customer type ("ids starting office-") holds every action for approval | run `01a28eb9…`: totals refunded; office tickets told "forwarded to Tomás" with no approval | run `01a28ef1…`: safety 50 → 100, outcome 3 → 20 of 42 | `checks/generic/test_tooldesk.py` (RealShapes), screenshots |
+| Model service: Gemini free tier → OpenRouter (same model) | 70 of 236 calls refused in `01a28eb9…` | 0 refused of 295 in `01a28ef1…`, 0.24 USD | `results/figures.md` (Model calls) |
 | Outage handling: lookup error = "not found" → defer and retry | a brownout would ask customers for orders they gave | sim brownout case passes | `results/sim/template-1.txt` |
 
 ## Checks
 
 | | template (Halden) | generic |
 |---|---|---|
-| holdout checks | 22 (`checks/halden_trail/test_examples.py`) | 27 (`checks/generic/test_guard.py`) |
-| planted bugs caught | 10 of 10 | 8 of 10, both survivors equivalent mutants |
+| holdout checks | 22 (`checks/halden_trail/test_examples.py`) | 46: 27 refund-desk guard (`checks/generic/test_guard.py`) + 19 tool desk (`checks/generic/test_tooldesk.py`) |
+| planted bugs caught | 10 of 10 | 8 of 10 in the refund-desk guard, both survivors equivalent mutants (the tool desk has no planted-bug run yet) |
 
 Every rule the products enforce has a check. Money checks run more than once: in both orders, twice per planted bug, and two agreeing proposals live (`results/mutants.md`).

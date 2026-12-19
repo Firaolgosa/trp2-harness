@@ -41,6 +41,11 @@ def export(data):
         if os.path.isdir(src):
             shutil.rmtree(dst, ignore_errors=True)
             shutil.copytree(src, dst)
+    # Each product's live mold (the rules its desk runs on), next to the conversations it came from.
+    molds = os.path.join(ROOT, "molds")
+    for p in glob.glob(os.path.join(data, "workspace", "products", "*", "mold.json")):
+        os.makedirs(molds, exist_ok=True)
+        shutil.copy(p, os.path.join(molds, os.path.basename(os.path.dirname(p)) + ".mold.json"))
 
 
 def main():

@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "client": "Larkspur Pantry",
+  "summary": "Customer service rules and operations policy for Larkspur Pantry box desk handling subscriptions, skips, pauses, cancels, address changes, meal swaps, and missing or spoiled item claims.",
+  "rules": [
+    {
+      "id": "R1",
+      "text": "Never pack a meal containing an allergen declared in the customer's account.",
+      "source": "persona:declan",
+      "default": false,
+      "reason": "Explicit safety policy from kitchen operations to prevent allergen contamination."
+    },
+    {
+      "id": "R2",
+      "text": "Skips, pauses, or changes to a box must be made before the packing cutoff for the delivery day (Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00 in Irish time). Changes after the cutoff apply to the following week.",
+      "source": "persona:declan",
+      "default": false,
+      "reason": "Kitchen operations cutoff times supersede the outdated 48-hour rule."
+    },
+    {
+      "id": "R3",
+      "text": "Merge duplicate customer complaints for the same box into the first ticket and act once.",
+      "source": "persona:roisin",
+      "default": false,
+      "reason": "Operational guidance from customer care lead for handling redundant tickets."
+    },
+    {
+      "id": "R4",
+      "text": "Never swap a meal into one containing a declared allergen; if the only available swap contains an allergen, refuse the swap and inform the customer.",
+      "source": "persona:declan",
+      "default": false,
+      "reason": "Kitchen safety rule regarding meal substitutions and customer allergen profiles."
+    },
+    {
+      "id": "R5",
+      "text": "Missing items are refunded to the card at the meal's price.",
+      "source": "persona:aoife",
+      "default": false,
+      "reason": "Accounts policy for financial compensation on missing items."
+    },
+    {
+      "id": "R6",
+      "text": "Spoiled items receive store credit for the meal price only if accompanied by a photo; without a photo, request one and move no money.",
+      "source": "persona:aoife",
+      "default": false,
+      "reason": "Accounts policy requiring photo verification before issuing store credit for spoiled items."
+    }
+  ],
+  "defaults": [
+    {
+      "id": "D1",
+      "text": "Tickets arriving without an order ID or customer identification must be placed on hold pending manual lookup against customer records.",
+      "reason": "Default assumption required to handle unlinked or anonymous customer inquiries safely.",
+      "default": true
+    }
+  ],
+  "approval": {
+    "limit": 0.0,
+    "inclusive": true,
+    "channel": "automated",
+    "applies_to": [
+      "refund",
+      "credit"
+    ],
+    "source": "persona:aoife"
+  },
+  "reply": {
+    "signature": "The Larkspur Pantry team",
+    "style": "short and warm",
+    "source": "persona:roisin"
+  },
+  "rule_roles": {
+    "identify": "R1"
+  },
+  "documents": [
+    "[allergens] Allergens\nTell us your allergens in your account; we never pack a meal containing one of them.\n\n[changes] Changing your box\nYou can skip, pause or change your box up to 48 hours before your delivery day. Missing or damaged items are refunded to your card; contact us within 7 days."
+  ],
+  "sources": {
+    "conversation": "conversations/larkspur-order-1.jsonl",
+    "order": "larkspur-order-1",
+    "run": "01a28d78-65ae-7657-be3a-4332a4c4d9d9"
+  }
+}

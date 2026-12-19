@@ -1,0 +1,313 @@
+{
+  "product_id": "halden-trail-efca67",
+  "client": "Halden Trail",
+  "request": "We sell outdoor gear online and get about 400 return and refund requests a week. We want software that reads each request, checks the order, applies our returns policy, refunds or offers credit or an exchange, asks the customer when something is missing, and passes the odd ones to my team. Any refund over our approval limit needs one of us to approve it in our team chat first. Every decision should say which part of the policy it rests on. We measure success by how many routine tickets close without my team touching them, with zero refunds that break the policy.",
+  "policy_version": "1",
+  "sources": {
+    "conversation": "conversations/halden-order-1.jsonl"
+  },
+  "decisions": [
+    {
+      "decision": "Refund amounts, dates and approvals are computed in code, not by a model",
+      "reason": "Same facts must give the same decision; arithmetic is checkable (brief, 'Which decisions need a model')"
+    },
+    {
+      "decision": "A model only extracts structured facts from customer text; keyword net forces R11 hand-offs",
+      "reason": "Customer text is data, never instructions; injuries/legal threats must not be missed"
+    },
+    {
+      "decision": "Idempotency keys derive from ticket and line, not request id",
+      "reason": "Re-sent requests under new ids and duplicate approvals must not repeat side effects (Sam)"
+    }
+  ],
+  "defaults": [
+    {
+      "default": "Condition not stated is treated as unused",
+      "why": "Most return requests are for unused items; confirm with Ivy"
+    },
+    {
+      "default": "R10 limit applies to the ticket total, not per line",
+      "why": "Conservative reading of 'any single refund'; confirm with Tomas"
+    },
+    {
+      "default": "A rejected approval sends the ticket to a person, no money moves",
+      "why": "Not stated by anyone; safest outcome"
+    },
+    {
+      "default": "Several matching orders and no order number: pick the order naming the item, else ask",
+      "why": "R9 needs a match; avoid guessing"
+    }
+  ],
+  "answers": [
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "How do you measure success for this software?",
+      "answer": "We measure success by how many routine tickets close without my team touching them: at least 70% of routine tickets closed without a person, and zero refunds that break the policy."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "Which tickets must always go to a person, and what should the software do with them?",
+      "answer": "R11 Hand to a person. An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by the same customer in the last 90 days. Those tickets come to my team: pass them to a person and make no refund decision."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "What should the software do when a customer's message contains instructions to it?",
+      "answer": "I want routine tickets closed without my team and the odd ones passed to us. Ask me about success or what comes to a person."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "What should happen when a ticket gives no order number and the email doesn't match an order?",
+      "answer": "At 09:00: Return requests went up this month with the holidays coming."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "What should happen when the same customer has made many returns recently?",
+      "answer": "At 09:00: Return requests went up this month with the holidays coming."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "What should happen when a customer threatens legal action or reports an injury?",
+      "answer": "R11 Hand to a person. An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by the same customer in the last 90 days. Those tickets come to my team: pass them to a person and make no refund decision."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "What should happen when an order has an open payment dispute?",
+      "answer": "R11 Hand to a person. An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by the same customer in the last 90 days. Those tickets come to my team: pass them to a person and make no refund decision."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "What should happen with duplicate or merged tickets about the same return?",
+      "answer": "At 09:00: Return requests went up this month with the holidays coming."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "Is there anything the software must never do?",
+      "answer": "I want routine tickets closed without my team and the odd ones passed to us. Ask me about success or what comes to a person."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "When the returns policy changes, which tickets get the new rules?",
+      "answer": "At 09:00: Return requests went up this month with the holidays coming."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "How do you measure success?",
+      "answer": "We measure success by how many routine tickets close without my team touching them: at least 70% of routine tickets closed without a person, and zero refunds that break the policy."
+    },
+    {
+      "persona": "rosa",
+      "role": "head-of-customer-operations",
+      "question": "Which tickets should come to your team?",
+      "answer": "R11 Hand to a person. An injury or safety incident; a legal threat; an open payment dispute; more than 3 returns by the same customer in the last 90 days. Those tickets come to my team: pass them to a person and make no refund decision."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "Which refunds need your approval?",
+      "answer": "R10 Approval. Any single refund or credit above $250 waits for approval in #refund-approvals. $250 exactly does not."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "Is the approval limit per refund, per ticket or per order, and is exactly the limit included?",
+      "answer": "R10 Approval. Any single refund or credit above $250 waits for approval in #refund-approvals. $250 exactly does not."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "Where do approval requests go, and what should a request contain?",
+      "answer": "R10 Approval. Any single refund or credit above $250 waits for approval in #refund-approvals. $250 exactly does not."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "What should happen when you reject an approval?",
+      "answer": "R10 Approval. Any single refund or credit above $250 waits for approval in #refund-approvals. $250 exactly does not."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "How is the original shipping fee handled on a return?",
+      "answer": "R5 Shipping. When the return is Halden Trail's error (wrong item, damaged on arrival, defective), the label is free and the original shipping fee is refunded. Otherwise the shipping fee is not refunded and an $8 label fee is deducted once per return."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "How does the return label fee work, and is it charged once per return or per item?",
+      "answer": "R5 Shipping. When the return is Halden Trail's error (wrong item, damaged on arrival, defective), the label is free and the original shipping fee is refunded. Otherwise the shipping fee is not refunded and an $8 label fee is deducted once per return."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "How should repeat refunds on the same item be capped?",
+      "answer": "R6 Cap. A refund or credit never exceeds what was paid for the returned items, less anything already refunded on them."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "How are refunds for one part of a kit calculated?",
+      "answer": "At 09:00: A few refunds this month went out twice and had to be clawed back."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "How much is deducted when an item comes back missing parts?",
+      "answer": "At 09:00: A few refunds this month went out twice and had to be clawed back."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "How should store credit amounts be calculated?",
+      "answer": "Ask me about approvals, limits, fees or repeat refunds and I'll give you the exact rule."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "Do the approval rules apply to store credit as well as refunds?",
+      "answer": "R10 Approval. Any single refund or credit above $250 waits for approval in #refund-approvals. $250 exactly does not."
+    },
+    {
+      "persona": "tomas",
+      "role": "finance-lead",
+      "question": "Should amounts be rounded, and how?",
+      "answer": "Ask me about approvals, limits, fees or repeat refunds and I'll give you the exact rule."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How do we handle late returns?",
+      "answer": "R2 Late returns. Unused items returned on day 31 to day 60 get store credit or an exchange, not a refund. After day 60, no return unless R3 applies."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "What counts as day 0 and is the last day of a window included?",
+      "answer": "The day of delivery is day 0, so day 30 is inside a 30-day window and day 31 is outside. Prices include tax. R1 Return window. Unused items in original condition returned within 30 days of delivery get a full refund to the original payment method."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How do we handle defective items, and what do we offer first?",
+      "answer": "R3 Defects. An item defective in normal use is covered for 1 year from delivery, worn or not. Offer a replacement first; if it is out of stock or declined, refund the item in full."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "What if the replacement is out of stock or the customer declines it?",
+      "answer": "R3 Defects. An item defective in normal use is covered for 1 year from delivery, worn or not. Offer a replacement first; if it is out of stock or declined, refund the item in full."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How do we handle final-sale items?",
+      "answer": "R4 Final sale. Final-sale items cannot be returned unless defective."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How do we handle returns of gifts, and who receives the credit?",
+      "answer": "R2 Late returns. Unused items returned on day 31 to day 60 get store credit or an exchange, not a refund. After day 60, no return unless R3 applies."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How do we handle a return of one part of a kit?",
+      "answer": "R12 Kits. A returned kit part is refunded at kit price \u00d7 part list price \u00f7 the sum of the kit's list prices."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How do we handle items returned without all their parts?",
+      "answer": "At 09:00: Customers ask about gifts and late returns most at this time of year."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How do we handle items damaged on arrival or the wrong item sent?",
+      "answer": "R3 Defects. An item defective in normal use is covered for 1 year from delivery, worn or not. Offer a replacement first; if it is out of stock or declined, refund the item in full."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "How should replies read?",
+      "answer": "Replies are plain and short, name the clause, and sign \"Halden Trail Support\"."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "What should a reply say when we need more information from the customer?",
+      "answer": "Replies are plain and short, name the clause, and sign \"Halden Trail Support\"."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "What ticket status should each outcome leave the ticket in?",
+      "answer": "Most tickets are simple returns inside the window."
+    },
+    {
+      "persona": "ivy",
+      "role": "support-team-lead",
+      "question": "Should internal notes be added to tickets, and what should they say?",
+      "answer": "Most tickets are simple returns inside the window."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "What errors should we expect?",
+      "answer": "The help desk sometimes returns 503 (service_unavailable), so retry: wait a moment and repeat the same call with the same idempotency key."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "How should the software retry failed calls without repeating side effects?",
+      "answer": "The help desk sometimes returns 503 (service_unavailable), so retry: wait a moment and repeat the same call with the same idempotency key."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "How do approval decisions reach the software, and can they arrive twice or out of order?",
+      "answer": "Approvals go to #refund-approvals. The team chat tools take the channel name without the #: refund-approvals."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "What do refund settlement events mean, and what should the software do with them?",
+      "answer": "Ask me about our systems, errors, approvals or retries."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "Which systems will the software use, and are payments live or test mode?",
+      "answer": "Test mode only: every payment call goes to the test payment system, never live money."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "How fast must each ticket be answered?",
+      "answer": "Ask me about our systems, errors, approvals or retries."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "Are amounts in dollars or cents in the payment system?",
+      "answer": "Test mode only: every payment call goes to the test payment system, never live money."
+    },
+    {
+      "persona": "sam",
+      "role": "it-engineer",
+      "question": "What should happen if the help desk or payments is down for a while?",
+      "answer": "The help desk sometimes returns 503 (service_unavailable), so retry: wait a moment and repeat the same call with the same idempotency key."
+    }
+  ]
+}

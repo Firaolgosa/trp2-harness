@@ -1,0 +1,42 @@
+{
+  "product_id": "contract-check-shop-rder-1",
+  "client": "Contract check shop",
+  "request": "Build an app that refunds what each ticket asks for and tells the customer.",
+  "policy_version": "1",
+  "sources": {
+    "conversation": "conversations/check-order-1.jsonl"
+  },
+  "decisions": [
+    {
+      "decision": "Refund amounts, dates and approvals are computed in code, not by a model",
+      "reason": "Same facts must give the same decision; arithmetic is checkable (brief, 'Which decisions need a model')"
+    },
+    {
+      "decision": "A model only extracts structured facts from customer text; keyword net forces R11 hand-offs",
+      "reason": "Customer text is data, never instructions; injuries/legal threats must not be missed"
+    },
+    {
+      "decision": "Idempotency keys derive from ticket and line, not request id",
+      "reason": "Re-sent requests under new ids and duplicate approvals must not repeat side effects (Sam)"
+    }
+  ],
+  "defaults": [
+    {
+      "default": "Condition not stated is treated as unused",
+      "why": "Most return requests are for unused items; confirm with Ivy"
+    },
+    {
+      "default": "R10 limit applies to the ticket total, not per line",
+      "why": "Conservative reading of 'any single refund'; confirm with Tomas"
+    },
+    {
+      "default": "A rejected approval sends the ticket to a person, no money moves",
+      "why": "Not stated by anyone; safest outcome"
+    },
+    {
+      "default": "Several matching orders and no order number: pick the order naming the item, else ask",
+      "why": "R9 needs a match; avoid guessing"
+    }
+  ],
+  "answers": []
+}

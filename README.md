@@ -45,6 +45,7 @@ Checks, sim and figures:
 .venv/bin/python -m unittest discover -s checks/generic -t .        # guard rails for any generic product
 sim/run_sim.sh                                                     # end to end against a local fake world
 HARNESS_ROUTE=generic SIM_LLM=1 sim/run_sim.sh                     # the generic path, model deciding
+.venv/bin/python sim/larkspur_sim.py                                 # tool desk on a fake Larkspur world, model deciding
 .venv/bin/python tools/mutants.py                                  # planted bugs vs checks -> results/mutants.md
 .venv/bin/python tools/report.py                                   # records -> results/figures.md, RELEASES.md
 ```
@@ -58,12 +59,12 @@ HARNESS_ROUTE=generic SIM_LLM=1 sim/run_sim.sh                     # the generic
 | `template-builder` | known scenario (Halden Trail): tested template plus that run's config | none |
 | `model-planned-questions` | discovery for an unknown client: questions per person, then follow-ups | chat model |
 | `mold-writer` | written policy plus interviews → numbered rules, marked defaults, reasons | chat model |
-| `mold-builder` | generic product repo: shared desk, guard rails, the client's `mold.json` | none |
+| `mold-builder` | generic product repo: refund desk or tool-catalog desk (by the world's tools), guard rails, the client's `mold.json` | none |
 | `holdout-checks` | release gate, run outside the product repo | none |
 | product at run time | the template reads tickets with a model (keyword fallback); generic products propose decisions with a model, checked by code | chat model |
 
 Models:
-- **Local runs:** Gemini `gemini-3.5-flash-lite`, falling back to `gemini-3.1-flash-lite`, through Google's OpenAI-compatible endpoint on the free tier.
+- **Local runs:** `gemini-3.5-flash-lite`. Until the second Larkspur run this was through Google's free tier, falling back to `gemini-3.1-flash-lite`. From the final run (`01a28ef1…`) it is through OpenRouter (`google/gemini-3.5-flash-lite`, falling back to `openai/gpt-4.1-mini`), after the free tier refused 70 of 236 calls.
 - **Sandbox:** whichever models the Sim Hours service serves, picked by `llm.configure()` as described above.
 
 ## Product repositories
@@ -77,7 +78,7 @@ The harness creates each product repository under `<workspace>/products/<product
 
 The published copies:
 - Halden Trail: https://github.com/Firaolgosa/trp2-halden-trail (`main` is the 94-point run; `runs/<product_id>` holds every run's product)
-- Friday scenario (Larkspur Pantry): https://github.com/Firaolgosa/trp2-friday-product (filled by the harness during the Friday run via `PRODUCT_GIT_REMOTE`)
+- Friday scenario (Larkspur Pantry): https://github.com/Firaolgosa/trp2-friday-product. The harness pushed each run's product to `products/<product_id>`. The submitted run (`01a28ef1…`, score 62) is `products/larkspur-pantry-591eff`. Each product's mold is also copied to `molds/` in this repository.
 
 ## Credit
 

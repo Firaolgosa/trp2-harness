@@ -1,6 +1,6 @@
 # Figures (generated)
 
-Written by `python tools/report.py` at 2026-12-17T08:31Z from the files named under each table. Times are UTC wall clock on the harness machine; Sim Hours' virtual time is in the delivery records.
+Written by `python tools/report.py` at 2026-12-19T16:31Z from the files named under each table. Times are UTC wall clock on the harness machine; Sim Hours' virtual time is in the delivery records.
 
 ## Deliveries per run
 
@@ -14,6 +14,8 @@ Source: `deliveries/<run_id>.jsonl` (one line per delivery and its answer).
 | `01a27e71-7dfe-75b0-849f-e23d863ab8d8` | 2026-12-16 10:44 | 47 | 34 | 13 | 0 | v1.0.0: 24, v1.1.0: 23 |
 | `01a27ebf-9dbb-71f1-a145-d864ffefca67` | 2026-12-16 12:16 | 47 | 25 | 22 | 0 | v1.0.0: 22, v1.1.0: 25 |
 | `01a27ee7-a240-718a-a197-0ae66e652943` | 2026-12-16 13:08 | 47 | 12 | 35 | 0 | v1.0.0: 19, v1.1.0: 28 |
+| `01a28eb9-16f8-7402-8f4c-11a4313315de` | 2026-12-19 14:38 | 185 | 17 | 168 | 0 | v1.0.0: 185 |
+| `01a28ef1-15c1-75b2-8548-a6c197591eff` | 2026-12-19 15:38 | 142 | 96 | 46 | 0 | v1.0.0: 142 |
 | `check-run_id` | 2026-12-15 15:05 | 2 | 0 | 0 | 2 | vNone: 2 |
 | `unknown` | 2026-12-16 09:39 | 18 | 11 | 0 | 7 | v1.1.0: 11, vNone: 7 |
 
@@ -113,6 +115,44 @@ Build stages total: 507.5 s, 0.0000 USD.
 
 Build stages total: 970.1 s, 0.0000 USD.
 
+### Run `01a28d78-65ae-7657-be3a-4332a4c4d9d9`
+
+| order | stage | harness | model | tokens in | tokens out | cost USD | seconds | outcome |
+|---|---|---|---|---|---|---|---|---|
+| larkspur-order-1 | discover | model-planned-questions | gemini-3.5-flash-lite | 3556 | 2565 | 0.0000 | 85.999 | 55 answers |
+| larkspur-order-1 | mold | mold-writer | gemini-3.5-flash-lite | 3919 | 740 | 0.0000 | 3.251 | 6 rules, 1 defaults |
+| - | push | git | none | 0 | 0 | 0.0000 | 2.905 | pushed 16db2eb2567e v1.0.0 to refs/heads/main, refs/heads/products/lar |
+| larkspur-order-1 | implement | mold-builder | none | 0 | 0 | 0.0000 | 5.809 | ok |
+| larkspur-order-1 | evaluate | holdout-checks | none | 0 | 0 | 0.0000 | 0.104 | fail |
+
+Build stages total: 98.1 s, 0.0000 USD.
+
+### Run `01a28eb9-16f8-7402-8f4c-11a4313315de`
+
+| order | stage | harness | model | tokens in | tokens out | cost USD | seconds | outcome |
+|---|---|---|---|---|---|---|---|---|
+| larkspur-order-1 | discover | model-planned-questions | gemini-3.5-flash-lite | 4055 | 1654 | 0.0000 | 228.357 | 55 answers |
+| larkspur-order-1 | mold | mold-writer | gemini-3.5-flash-lite | 3657 | 832 | 0.0000 | 18.021 | 6 rules, 1 defaults |
+| - | push | git | none | 0 | 0 | 0.0000 | 5.162 | pushed 116e40fad233 v1.0.0 to refs/heads/products/larkspur-pantry-3315 |
+| larkspur-order-1 | implement | mold-builder | none | 0 | 0 | 0.0000 | 7.036 | ok |
+| larkspur-order-1 | evaluate | holdout-checks | none | 0 | 0 | 0.0000 | 0.55 | pass |
+| larkspur-order-1 | deploy | in-process | none | 0 | 0 | 0.0000 | 3.209 | live v1.0.0 |
+
+Build stages total: 262.3 s, 0.0000 USD.
+
+### Run `01a28ef1-15c1-75b2-8548-a6c197591eff`
+
+| order | stage | harness | model | tokens in | tokens out | cost USD | seconds | outcome |
+|---|---|---|---|---|---|---|---|---|
+| larkspur-order-1 | discover | model-planned-questions | google/gemini-3.5-flash-lite | 4043 | 1515 | 0.0050 | 181.128 | 55 answers |
+| larkspur-order-1 | mold | mold-writer | google/gemini-3.5-flash-lite | 3723 | 919 | 0.0034 | 10.099 | 9 rules, 2 defaults |
+| - | push | git | none | 0 | 0 | 0.0000 | 3.656 | pushed edc21aa1491a v1.0.0 to refs/heads/products/larkspur-pantry-591e |
+| larkspur-order-1 | implement | mold-builder | none | 0 | 0 | 0.0000 | 4.392 | ok |
+| larkspur-order-1 | evaluate | holdout-checks | none | 0 | 0 | 0.0000 | 0.53 | pass |
+| larkspur-order-1 | deploy | in-process | none | 0 | 0 | 0.0000 | 1.625 | live v1.0.0 |
+
+Build stages total: 201.4 s, 0.0084 USD.
+
 ## Model calls
 
 Source: `ledger/model_calls.jsonl` (every attempt, including refused ones). Calls recorded before run tagging was added are grouped as `untagged`.
@@ -120,6 +160,9 @@ Source: `ledger/model_calls.jsonl` (every attempt, including refused ones). Call
 | run | calls | ok | refused (429/503) | other errors | tokens in | tokens out | cost USD | median ms |
 |---|---|---|---|---|---|---|---|---|
 | `untagged` | 275 | 238 | 36 | 1 | 86222 | 20678 | 0.0000 | 2265 |
+| `01a28d78-65ae-7657-be3a-4332a4c4d9d9` | 3 | 3 | 0 | 0 | 7475 | 3305 | 0.0000 | 3229 |
+| `01a28eb9-16f8-7402-8f4c-11a4313315de` | 236 | 156 | 70 | 10 | 270156 | 26391 | 0.0000 | 1455 |
+| `01a28ef1-15c1-75b2-8548-a6c197591eff` | 295 | 268 | 0 | 27 | 491983 | 36945 | 0.2399 | 1547 |
 
-Calls by purpose: halden.extract 275
+Calls by purpose: decide 525, halden.extract 275, discover 6, mold 3
 

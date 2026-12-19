@@ -60,11 +60,37 @@ The stages are discover → mold → implement → evaluate → deploy → relea
 
 The model never sets an amount that code has not bounded.
 
+**Desk route** (generic products). The mold records the world's tool list, and `desk_kind` in
+`harness/pipeline.py` picks one of two desks:
+- the **refund desk** (`app.py` and `guard.py`, above) for worlds with line-item refund tools, such as Halden;
+- the **tool-catalog desk** (`products/generic/tooldesk.py`) for every other world, such as Larkspur Pantry,
+  whose tickets are skips, pauses, swaps, address changes, complaints and a scheduled packing report.
+
+The tool-catalog desk:
+- **Facts.** It calls each read-only tool (one with no idempotency key) whose arguments it can fill from ids it
+  already knows, for up to three rounds.
+- **Proposal.** A model applies the mold's rules and proposes write actions from the world's tool list.
+  Replies, statuses, approvals and the packing report are done by code, never by the model.
+- **Guard (code).** It drops unknown tools and arguments. It refuses:
+  - an id that is not in the facts;
+  - a free-text value (an address, a meal) that is not in the ticket or the facts;
+  - a swap into a meal carrying an allergen the customer declared;
+  - a merge of any ticket other than the current one.
+  Money must be a whole number of items at the order's own line prices. Without line prices, no money moves.
+- **Approvals.** A rule scoped to a kind of customer ("customer ids starting with 'office-' need approval in
+  #office-orders") holds every action for that approval, as does any amount over a named limit.
+- **Agreement.** Money needs two agreeing proposals. If they disagree, a person decides.
+- **Refusals.** When the world refuses an action (an unknown subscription, bad arguments), the desk decides once
+  more with that fact, then hands the ticket to a person. It never retries a refused call.
+- **Exactly once.** Each write's idempotency key comes from what it does (order, tool, amount, items), so a
+  duplicate ticket about the same box replays instead of paying twice.
+
 ## Checks and how builders are kept from them
 
 Holdout checks live in `checks/<route>/` in the harness repository:
 - `test_examples.py` (Halden, 22 checks): the brief's examples plus edge cases.
-- `test_guard.py` (generic, 27 checks): hostile proposals plus checks of the built mold itself.
+- `test_guard.py` (generic refund desk, 27 checks): hostile proposals plus checks of the built mold itself.
+- `test_tooldesk.py` (generic tool desk, 19 checks): hostile proposals against a fake world with the real Larkspur tool schemas (`sim/larkspur_fake.py`, `sim/fixtures/larkspur_tools.json`). No model is involved.
 
 Builders copy `products/<route>/*.py` only; `checks/` is never copied into a product repository. The gate copies the checks and the built repository into a temporary folder and runs them there. A release ships only if they pass, and the result goes to `ledger/gate.jsonl`.
 

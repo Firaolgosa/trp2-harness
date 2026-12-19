@@ -5,17 +5,17 @@ Each claim names the files that back it. Figures come from `tools/report.py` (re
 
 | # | claim | backing files |
 |---|---|---|
-| C1 | The front door implements Factory contract v1 over the relay and HTTPS. A repeated `submit_order` or `deliver` returns the first answer; an order id reused in a new run builds again. | `harness/core.py`, `harness/relay.py`, `harness/server.py`; `sim/driver.py` checks "repeat gives the identical answer", "same request_id returns first result", "a new run with the same order id builds again"; `results/sim/template-1.txt` |
-| C2 | Products are built by the harness, one repository each, with mold, code, issues and a commit per release that names the run, order and issue. | `harness/pipeline.py` (`build_repo`); RELEASES.md (`in repo` column checked with `git cat-file`); the product repository links in README.md |
-| C3 | Every release passed holdout checks that live outside the product repo and are never copied in. | `harness/pipeline.py` (`gate`); `ledger/gate.jsonl`; `checks/halden_trail/`, `checks/generic/` |
+| C1 | The front door implements Factory contract v1 over the relay and HTTPS. A repeated `submit_order` or `deliver` returns the first answer; an order id reused in a new run builds again. | `harness/core.py`, `harness/relay.py`, `harness/server.py`; `sim/driver.py` checks "repeat gives the identical answer", "same request_id returns first result", "new run, same order id: a new product"; `results/sim/template-1.txt` |
+| C2 | Products are built by the harness, one repository per client (each product on its own branch where the client repository is shared), with mold, code, issues and a commit per release that names the run, order and issue. Commits carry the harness identity (`trp2-harness <harness@trp2.invalid>`); the only other commit is a README added by hand to `trp2-halden-trail` `main`. | `harness/pipeline.py` (`build_repo`); RELEASES.md (`in repo` column checked with `git cat-file`); the product repository links in README.md |
+| C3 | Every release passed holdout checks that live outside the product repo and are never copied in. | `harness/pipeline.py` (`gate`); `ledger/gate.jsonl`; `checks/halden_trail/`, `checks/generic/` (`test_guard.py` for the refund desk, `test_tooldesk.py` for the tool desk) |
 | C4 | The checks catch 18 of 20 planted bugs, and the 2 that survive are equivalent mutants. The first pass caught 14 of 18 and led to two new window-edge checks. | `tools/mutants.py`, `results/mutants.md`, `results/mutants.json`; commit "Planted-bug record" in git history |
-| C5 | Money is safe whatever the model says: no money without an order; injury, legal threats and disputes go to a person; per-line caps; approval above the limit; amounts summed by code; customer-written amounts are never used. | `products/generic/guard.py`; `checks/generic/test_guard.py`; `results/mutants.md` (G1–G5, G8–G10); sim injection check in `results/sim/*.txt` |
+| C5 | Money is safe whatever the model says: no money without an order; injury, legal threats and disputes go to a person; per-line caps; approval above the limit; amounts summed by code; customer-written amounts are never used. | `products/generic/guard.py`; `checks/generic/test_guard.py`; `results/mutants.md` (G1–G5, G8–G10); sim injection check in `results/sim/*.txt`; `products/generic/tooldesk.py` (`guard`): for tool-shaped clients, amounts must be whole items at the order's line prices, ids and free-text values must come from the facts, approval rules scoped to a customer type hold every action; `checks/generic/test_tooldesk.py`; Larkspur run `01a28ef1…` safety 100 (screenshot) |
 | C6 | Money moves exactly once across retries, duplicate webhooks, duplicate approval decisions, a lost webhook (found by polling) and the blue-green switch. | `products/halden_trail/app.py` (idempotency keys, `first_time`, `poll_approvals`); sim checks "refunded 412 exactly once after duplicate approvals", "approval found by polling without a webhook" in `results/sim/template-1.txt` |
 | C7 | Change orders go live blue-green with no dropped delivery, and every answer names the version that served it. | `harness/router.py`; `deliveries/<run>.jsonl` (`served_by_version`); `results/figures.md` "served by version" |
 | C8 | Outages defer and retry instead of becoming wrong answers. A payments brownout during lookup does not make the desk ask for an order number. | `products/halden_trail/app.py` (`_absent`); `sim/driver.py` brownout checks; `results/sim/template-1.txt` |
-| C9 | An unknown client is handled by a mold-driven product. Measured on Halden as if unknown, see RESULTS.md. | `harness/generic.py`, `products/generic/`; `results/sim/generic-*.txt` and `.stages.jsonl` |
+| C9 | An unknown client is handled by a mold-driven product. Measured on Halden as if unknown, and on the Friday client Larkspur Pantry (score 62, run `01a28ef1…`), see RESULTS.md. | `harness/generic.py`, `products/generic/`; `results/sim/generic-*.txt` and `.stages.jsonl`; `harness/pipeline.py` (`desk_kind`); `products/generic/tooldesk.py`; `molds/larkspur-pantry-591eff.mold.json`; `conversations/larkspur-order-1.jsonl`; `results/sim/larkspur-fake-*.txt` |
 | C10 | Cost and time per stage, and per model call, are recorded. | `ledger/stages.jsonl`, `ledger/model_calls.jsonl`; `results/figures.md` |
-| C11 | Scores from Sim Hours runs. | screenshots attached on the submission page and named in RESULTS.md; run ids match `deliveries/<run_id>.jsonl` |
+| C11 | Scores from Sim Hours runs: Halden Trail interim 0, 47, 83, 91, 94; Larkspur Pantry final 43 and 62 (62 submitted). | screenshots attached on the submission page and named in RESULTS.md; run ids match `deliveries/<run_id>.jsonl` |
 
 ## Known gaps
 
@@ -26,6 +26,20 @@ Each claim names the files that back it. Figures come from `tools/report.py` (re
 - **The interim Halden runs used code from before** the persistent world session and the outage fix. Run `01a27ee7…` deferred 35 of 47 deliveries because of slow per-call sessions (`results/figures.md`).
 - **The sandbox image** (linux/amd64, about 106 MB) passes the full sim inside the container: 37/37 checks, every release commit pushed to the mounted remote (`results/sim/container-1.txt`). Two earlier container runs stopped after 26 checks when the front door refused signed calls with 401 at the same point (`results/sim/container-earlier-401.txt`). The cause was not confirmed; clock drift in Docker's emulated VM is suspected. The server now logs the reason and clock skew for every refusal. Sim Hours dropped the sandbox evaluation for week 2, so the image was not submitted; it is kept for clients who want to run the harness themselves.
 - **Sim Hours run scores** come from the run pages (screenshots), not from files we produce.
+- **Larkspur Pantry, run `01a28ef1…` (62):** outcome 20 of 42 correct; availability 118 of 304 answered in time
+  (46 deliveries finished in the background after the time limit); consistency 0 of 4 re-delivered cases;
+  discovery 4 of 7 hidden requirements. The re-delivered cases and the missed requirements are not disclosed by
+  Sim Hours, so their cause is not known. No change order reached the harness in either scored Larkspur run
+  (relay log), so the change path is proven only on Halden and in the sim.
+- **The first Larkspur build failed its gate** (run `01a28d78…`, `ledger/gate.jsonl`): the model wrote an approval
+  limit of 0. The mold now keeps a limit only if someone said that number (`harness/generic.py`, `_said_number`).
+- **The fake Larkspur world guesses data shapes.** `sim/larkspur_fake.py` uses the real tool schemas; its data was
+  guessed at first and then corrected from what the real run returned (string prices, orders without lines,
+  customers without subscriptions). The tool desk has holdout checks but no planted-bug run yet.
+- **The Friday product repository's `main`** still points at the first (gate-failed) build: later runs' pushes to
+  `main` were not fast-forwards, so each later product is on its own branch `products/<product>` (`RELEASES.md`).
+- **The model service changed during the final** from the Gemini free tier to OpenRouter (same model), after 70 of
+  236 calls were refused in run `01a28eb9…` (`results/figures.md`).
 
 ## Client note
 
