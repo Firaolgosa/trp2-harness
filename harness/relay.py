@@ -43,6 +43,14 @@ class RelayToolError(RuntimeError):
     """Sim Hours answered the call with an error. The connection itself is fine."""
 
 
+class RelayStalled(RuntimeError):
+    """The relay stopped answering: the connection is dead even though no error came back. Reconnect."""
+
+
+POLL_WAIT_S = 20
+STALL_S = float(os.environ.get("RELAY_STALL_S", "75"))   # no answer at all for this long: reconnect
+
+
 class Relay:
     def __init__(self, factory: Factory, url: str, key: str):
         self.f, self.url, self.key = factory, url, key
@@ -50,9 +58,21 @@ class Relay:
         self.connected = asyncio.Event()
         self.done_ids = {}
         self.handlers = set()
+        self.last_ok = time.time()
 
     async def call(self, tool, args):
-        res = await self.session.call_tool(tool, args)
+        # Every call has a limit. Run 01a290bd: the polls hung on a dead connection for 37 minutes with no
+        # error, so nothing reconnected and about 250 deliveries were never collected.
+        limit = POLL_WAIT_S + 25 if tool == "endpoint_inbox_next" else 20
+        try:
+            res = await asyncio.wait_for(self.session.call_tool(tool, args, read_timeout_seconds=limit), limit + 5)
+        except (asyncio.TimeoutError, TimeoutError) as e:
+            raise RelayStalled(f"{tool}: no answer in {limit} s") from e
+        except Exception as e:
+            if "timed out" in str(e).lower() or "timeout" in type(e).__name__.lower():
+                raise RelayStalled(f"{tool}: {e}") from e
+            raise
+        self.last_ok = time.time()
         out = _parse(res)
         if _is_err(res) or (isinstance(out, dict) and isinstance(out.get("error"), dict)):
             raise RelayToolError(f"{tool}: {out}")
@@ -76,7 +96,8 @@ class Relay:
                     connected_at = time.time()
                     self.connected.set()
                     try:
-                        await asyncio.gather(*[self.poll(i) for i in range(POLLERS)])
+                        self.last_ok = time.time()
+                        await asyncio.gather(self.watchdog(), *[self.poll(i) for i in range(POLLERS)])
                     finally:
                         self.connected.clear()
             except Exception as e:
@@ -87,6 +108,13 @@ class Relay:
                 _log({"disconnect": cause, "retry_in_s": delay})
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 30)          # back off while the relay is down
+
+    async def watchdog(self):
+        """A poll answers at least every POLL_WAIT_S. Silence for STALL_S means the connection is dead."""
+        while True:
+            await asyncio.sleep(5)
+            if time.time() - self.last_ok > STALL_S:
+                raise RelayStalled(f"no answer from the relay in {int(time.time() - self.last_ok)} s")
 
     async def poll(self, i):
         await asyncio.sleep(i * 0.5)

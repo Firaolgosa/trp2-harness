@@ -1,6 +1,6 @@
 # Figures (generated)
 
-Written by `python tools/report.py` at 2026-12-19T20:21Z from the files named under each table. Times are UTC wall clock on the harness machine; Sim Hours' virtual time is in the delivery records.
+Written by `python tools/report.py` at 2026-12-20T01:04Z from the files named under each table. Times are UTC wall clock on the harness machine; Sim Hours' virtual time is in the delivery records.
 
 ## Deliveries per run
 
@@ -18,6 +18,7 @@ Source: `deliveries/<run_id>.jsonl` (one line per delivery and its answer).
 | `01a28ef1-15c1-75b2-8548-a6c197591eff` | 2026-12-19 15:38 | 142 | 96 | 46 | 0 | v1.0.0: 142 |
 | `01a28f51-3d0b-74e8-bc3a-0365cb82810c` | 2026-12-19 17:22 | 218 | 187 | 31 | 0 | v1.0.0: 143, v1.1.0: 75 |
 | `01a28fab-7094-7553-b2c3-b29220e5b827` | 2026-12-19 19:04 | 236 | 141 | 95 | 0 | v1.0.0: 236 |
+| `01a290bd-5da1-7074-b909-91162fd7440c` | 2026-12-19 23:59 | 65 | 54 | 11 | 0 | v1.0.0: 65 |
 | `check-run_id` | 2026-12-15 15:05 | 2 | 0 | 0 | 2 | vNone: 2 |
 | `unknown` | 2026-12-16 09:39 | 18 | 11 | 0 | 7 | v1.1.0: 11, vNone: 7 |
 
@@ -185,6 +186,19 @@ Build stages total: 189.8 s, 0.0117 USD.
 
 Build stages total: 382.8 s, 0.0088 USD.
 
+### Run `01a290bd-5da1-7074-b909-91162fd7440c`
+
+| order | stage | harness | model | tokens in | tokens out | cost USD | seconds | outcome |
+|---|---|---|---|---|---|---|---|---|
+| larkspur-order-1 | discover | model-planned-questions | google/gemini-3.5-flash-lite | 3945 | 2107 | 0.0065 | 70.971 | 55 answers |
+| larkspur-order-1 | mold | mold-writer | google/gemini-3.5-flash-lite | 4212 | 674 | 0.0029 | 5.926 | 5 rules, 2 defaults |
+| - | push | git | none | 0 | 0 | 0.0000 | 4.098 | pushed c96c0ac37719 v1.0.0 to refs/heads/products/larkspur-pantry-d744 |
+| larkspur-order-1 | implement | mold-builder | none | 0 | 0 | 0.0000 | 4.619 | ok |
+| larkspur-order-1 | evaluate | holdout-checks | none | 0 | 0 | 0.0000 | 0.554 | pass |
+| larkspur-order-1 | deploy | in-process | none | 0 | 0 | 0.0000 | 2.588 | live v1.0.0 |
+
+Build stages total: 88.8 s, 0.0094 USD.
+
 ## Model calls
 
 Source: `ledger/model_calls.jsonl` (every attempt, including refused ones). Calls recorded before run tagging was added are grouped as `untagged`.
@@ -197,6 +211,7 @@ Source: `ledger/model_calls.jsonl` (every attempt, including refused ones). Call
 | `01a28ef1-15c1-75b2-8548-a6c197591eff` | 295 | 268 | 0 | 27 | 491983 | 36945 | 0.2399 | 1547 |
 | `01a28f51-3d0b-74e8-bc3a-0365cb82810c` | 409 | 406 | 0 | 3 | 724175 | 52572 | 0.3487 | 1713 |
 | `01a28fab-7094-7553-b2c3-b29220e5b827` | 574 | 395 | 0 | 179 | 747719 | 49348 | 0.3477 | 4459 |
+| `01a290bd-5da1-7074-b909-91162fd7440c` | 111 | 107 | 0 | 4 | 197457 | 15352 | 0.0976 | 1573 |
 
-Calls by purpose: decide 1501, halden.extract 275, discover 10, mold 6
+Calls by purpose: decide 1609, halden.extract 275, discover 12, mold 7
 

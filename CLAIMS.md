@@ -15,7 +15,7 @@ Each claim names the files that back it. Figures come from `tools/report.py` (re
 | C8 | Outages defer and retry instead of becoming wrong answers. A payments brownout during lookup does not make the desk ask for an order number. | `products/halden_trail/app.py` (`_absent`); `sim/driver.py` brownout checks; `results/sim/template-1.txt` |
 | C9 | An unknown client is handled by a mold-driven product. Measured on Halden as if unknown, and on the Friday client Larkspur Pantry (best score 69, run `01a28fab…`), see RESULTS.md. | `harness/generic.py`, `products/generic/`; `results/sim/generic-*.txt` and `.stages.jsonl`; `harness/pipeline.py` (`desk_kind`); `products/generic/tooldesk.py`; `molds/larkspur-pantry-591eff.mold.json`; `conversations/larkspur-order-1.jsonl`; `results/sim/larkspur-fake-*.txt` |
 | C10 | Cost and time per stage, and per model call, are recorded. | `ledger/stages.jsonl`, `ledger/model_calls.jsonl`; `results/figures.md` |
-| C11 | Scores from Sim Hours runs: Halden Trail interim 0, 47, 83, 91, 94; Larkspur Pantry final 43, 62, 66 and 69 (best: 69, run `01a28fab…`). | screenshots attached on the submission page and named in RESULTS.md; run ids match `deliveries/<run_id>.jsonl` |
+| C11 | Scores from Sim Hours runs: Halden Trail interim 0, 47, 83, 91, 94; Larkspur Pantry final 43, 62, 66, 69 and 48 (best: 69, run `01a28fab…`). | screenshots attached on the submission page and named in RESULTS.md; run ids match `deliveries/<run_id>.jsonl` |
 
 ## Known gaps
 
@@ -38,6 +38,11 @@ Each claim names the files that back it. Figures come from `tools/report.py` (re
   harness machine, `ledger/model_calls.jsonl`). The model client did not retry network errors, so decided
   refunds were never carried out; outcome fell to 18 of 42. Retrying is fixed in `harness/llm.py` but not yet scored.
   No change order reached the harness in that run.
+- **Run `01a290bd…` (48): the relay hung for 37 minutes without an error** and about 250 deliveries were never
+  collected. Relay calls now have time limits and a silence watchdog (`harness/relay.py`); not yet scored.
+- **Cost is not measured by Sim Hours** in practice runs: it meters only calls through its own model gateway,
+  and no practice order has carried one. The harness now uses `model_gateway` when it is given
+  (`harness/core.py`); our own cost per run is in `results/figures.md` (Model calls).
 - **The first Larkspur build failed its gate** (run `01a28d78…`, `ledger/gate.jsonl`): the model wrote an approval
   limit of 0. The mold now keeps a limit only if someone said that number (`harness/generic.py`, `_said_number`).
 - **The fake Larkspur world guesses data shapes.** `sim/larkspur_fake.py` uses the real tool schemas; its data was

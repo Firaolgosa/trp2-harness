@@ -67,8 +67,30 @@ class Factory:
         self.store.put("orders", key, rec)
         self.store.put("orders_latest", oid, key)
         self.store.put("worlds", args.get("run_id") or oid, args.get("world", {}))
+        gw = args.get("model_gateway") or (args.get("world") or {}).get("model_gateway")
+        if isinstance(gw, dict):
+            await self._use_gateway(gw)
         self.tasks[oid] = asyncio.create_task(self._run_order(oid))
         return reply
+
+    async def _use_gateway(self, gw: dict):
+        """Sim Hours meters cost only for model calls through its gateway. When an order brings one, every
+        model call from then on goes through it."""
+        g = lambda *ks: next((str(gw[k]) for k in ks if gw.get(k)), None)
+        base = g("openai_base_url", "base_url", "url", "endpoint")
+        key = g("api_key", "key", "token", "app_token")
+        if not base or not key:
+            log.warning("model_gateway without a base url or key; fields: %s", sorted(gw))
+            return
+        os.environ["SIMHOURS_MODEL_OPENAI_BASE_URL"], os.environ["SIMHOURS_MODEL_API_KEY"] = base, key
+        if g("model"):
+            os.environ["SIMHOURS_MODEL"] = g("model")
+        from . import llm
+        try:
+            info = await llm.configure()
+            log.info("model service: Sim Hours gateway %s, model %s", info.get("base"), info.get("model"))
+        except Exception as e:
+            log.warning("model_gateway could not be used: %s", e)
 
     async def order_status(self, args: dict) -> dict:
         rec = self.store.get("orders", self._order_key(args))

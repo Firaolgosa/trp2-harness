@@ -1,52 +1,53 @@
 {
   "version": "1",
   "client": "Larkspur Pantry",
-  "summary": "Customer service app policy and rules for Larkspur Pantry box desk handling subscriptions, skips, pauses, changes, missing items, spoiled items, and office accounts.",
+  "summary": "Customer service rules for Larkspur Pantry box desk handling subscriptions, meal swaps, missing/spoiled items, refunds, store credits, and office orders according to written policy and team interviews.",
   "rules": [
     {
       "id": "R1",
-      "text": "Never swap a meal into one that contains an allergen the subscription declares. If the only swap would, refuse the swap and tell the customer.",
-      "source": "persona:declan",
+      "text": "Never pack a meal containing an allergen reported by the customer in their account.",
+      "source": "persona:policy",
       "default": false,
-      "reason": "Protects customers with declared food allergies from cross-contamination or banned ingredients."
+      "reason": "Written policy states allergens are stored in account and never packed."
     },
     {
       "id": "R2",
-      "text": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 18:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date.",
-      "source": "persona:declan",
+      "text": "Missing items are refunded to the customer's card at the meal's price if reported within 7 days.",
+      "source": "persona:aoife",
       "default": false,
-      "reason": "Overrides the outdated 48-hour policy rule with precise kitchen packing cutoffs per delivery day."
+      "reason": "Aoife stated missing items are refunded to the card at the meal's price."
     },
     {
       "id": "R3",
-      "text": "Missing items are refunded to the card at the meal's price. Spoiled items get store credit for the meal, and only with a photo; without a photo ask for one and move no money.",
+      "text": "Spoiled items receive store credit for the meal, and only with a photo; without a photo, ask for one and move no money.",
       "source": "persona:aoife",
       "default": false,
-      "reason": "Establishes distinct financial handling for missing items (card refund) versus spoiled items (store credit requiring photo proof)."
+      "reason": "Aoife specified spoiled items get store credit for the meal and require a photo."
     },
     {
       "id": "R4",
-      "text": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
+      "text": "Merge duplicate tickets from customers complaining twice about the exact same delivery week into the first ticket and act once.",
+      "source": "persona:roisin",
+      "default": false,
+      "reason": "R\u00f3is\u00edn stated customers often complain twice about the same box and duplicate tickets should be merged."
+    },
+    {
+      "id": "R5",
+      "text": "Any refund or change on an office order (customer IDs starting with 'office-') needs Tom\u00e1s's approval in #office-orders first.",
       "source": "persona:tomas",
       "default": false,
-      "reason": "Enforces managerial approval channel for corporate and office-tier accounts."
+      "reason": "Tom\u00e1s stated office customers are his and require his approval in #office-orders."
     }
   ],
   "defaults": [
     {
       "id": "D1",
-      "text": "Sign replies with 'The Larkspur Pantry team' and keep them short and warm.",
-      "reason": "Derived from R\u00f3is\u00edn's interview hint regarding communication tone and standard sign-off.",
+      "text": "All communication should be short and warm, signed off with 'The Larkspur Pantry team'.",
+      "reason": "Derived from standard customer support best practice and R\u00f3is\u00edn's style instruction.",
       "default": true
     },
     {
       "id": "D2",
-      "text": "Merge duplicate complaints submitted for the exact same missing item across different channels into the first ticket and act once.",
-      "reason": "Assumed standard deduplication workflow to prevent redundant processing of customer complaints.",
-      "default": true
-    },
-    {
-      "id": "D3",
       "default": true,
       "text": "No approval limit was named: money the rules allow moves without approval. A limit named later (for example in a change order) applies from then on.",
       "reason": "nobody interviewed named an approval limit or approver"
@@ -68,8 +69,8 @@
     "source": "persona:roisin"
   },
   "rule_roles": {
-    "handoff": "R4",
-    "approval": "R3"
+    "handoff": "R5",
+    "approval": "R5"
   },
   "documents": [
     "[allergens] Allergens\nTell us your allergens in your account; we never pack a meal containing one of them.\n\n[changes] Changing your box\nYou can skip, pause or change your box up to 48 hours before your delivery day. Missing or damaged items are refunded to your card; contact us within 7 days."
