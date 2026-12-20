@@ -87,12 +87,12 @@ The tool-catalog desk:
 
 ## Checks and how builders are kept from them
 
-Holdout checks live in `checks/<route>/` in the harness repository:
+Holdout checks live in `checks/<route>/` in the harness repository. `checks/COVERAGE.md` lists, for every check, the rule it covers and what it would miss, and describes the gate's configuration:
 - `test_examples.py` (Halden, 22 checks): the brief's examples plus edge cases.
 - `test_guard.py` (generic refund desk, 27 checks): hostile proposals plus checks of the built mold itself.
 - `test_tooldesk.py` (generic tool desk, 19 checks): hostile proposals against a fake world with the real Larkspur tool schemas (`sim/larkspur_fake.py`, `sim/fixtures/larkspur_tools.json`). No model is involved.
 
-Builders copy `products/<route>/*.py` only; `checks/` is never copied into a product repository. The gate copies the checks and the built repository into a temporary folder and runs them there. A release ships only if they pass, and the result goes to `ledger/gate.jsonl`.
+Builders copy `products/<route>/*.py` only; `checks/` is never copied into a product repository. The gate copies the checks and the built repository into a temporary folder and runs them there. The model key is removed from the gate's environment, so no check can reach a model and a pass is the same every time. A release ships only if they pass, and the result goes to `ledger/gate.jsonl`.
 
 Money checks run twice: guard tests feed the same moves in both orders, and live money decisions need two agreeing proposals. `tools/mutants.py` plants 20 known bugs and records which the checks catch (`results/mutants.md`).
 

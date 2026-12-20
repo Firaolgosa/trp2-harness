@@ -45,6 +45,7 @@ Checks, sim and figures:
 .venv/bin/python -m unittest discover -s checks/generic -t .        # guard rails for any generic product
 sim/run_sim.sh                                                     # end to end against a local fake world
 HARNESS_ROUTE=generic SIM_LLM=1 sim/run_sim.sh                     # the generic path, model deciding
+.venv/bin/python tools/report.py                                     # records, RELEASES.md, results/figures.md, conversations/INDEX.md
 .venv/bin/python sim/larkspur_sim.py                                 # tool desk on a fake Larkspur world, model deciding
 .venv/bin/python tools/mutants.py                                  # planted bugs vs checks -> results/mutants.md
 .venv/bin/python tools/report.py                                   # records -> results/figures.md, RELEASES.md

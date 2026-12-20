@@ -39,7 +39,8 @@ def webhook_event(wid, ev):
 
 
 def conversation(order_id, persona, question, answer):
-    _append(f"conversations/{order_id}.jsonl", {"persona": persona, "question": question, "answer": answer})
+    _append(f"conversations/{order_id}.jsonl", {"run_id": CURRENT_RUN.get("id"), "persona": persona,
+                                               "question": question, "answer": answer})
 
 
 def gate(product, version, passed, report):

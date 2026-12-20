@@ -306,7 +306,8 @@ def gate(pid, version, repo, route=TEMPLATE) -> (bool, str):
     open(os.path.join(tmp, "products", "__init__.py"), "w").close()
     os.symlink(repo, os.path.join(tmp, "products", route))
     shutil.copytree(os.path.join(HARNESS_ROOT, "checks"), os.path.join(tmp, "checks"))
-    env = {**os.environ, "PYTHONPATH": f"{tmp}:{HARNESS_ROOT}", "PRODUCT_REPO": repo}
+    env = {**os.environ, "PYTHONPATH": f"{tmp}:{HARNESS_ROOT}", "PRODUCT_REPO": repo,
+           "LLM_API_KEY": ""}               # no model in the gate: a pass is the same every time
     p = subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", f"checks/{route}", "-t", "."], cwd=tmp,
                        env=env, capture_output=True, text=True, timeout=300)
     shutil.rmtree(tmp, ignore_errors=True)

@@ -1,6 +1,6 @@
 # Figures (generated)
 
-Written by `python tools/report.py` at 2026-12-20T02:40Z from the files named under each table. Times are UTC wall clock on the harness machine; Sim Hours' virtual time is in the delivery records.
+Written by `python tools/report.py` at 2026-12-20T02:46Z from the files named under each table. Times are UTC wall clock on the harness machine; Sim Hours' virtual time is in the delivery records.
 
 ## Deliveries per run
 

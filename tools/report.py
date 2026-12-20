@@ -123,6 +123,31 @@ def main():
         rel.append(f"| `{r.get('run_id')}` | {r.get('product')} | {r.get('version')} | {r.get('kind')} | `{r.get('commit')}` "
                    f"| {'yes' if inrepo else 'no' if inrepo is False else 'repo not on this machine'} | {utc(r.get('at'))} |")
     open(os.path.join(ROOT, "RELEASES.md"), "w").write("\n".join(rel) + "\n")
+
+    # Which run each conversation line belongs to. Older lines carry no run_id: they are matched to the
+    # discovery stage (ledger/stages.jsonl) whose time window holds them.
+    disc = [s for s in stages if s.get("stage") == "discover" and s.get("at")]
+    idx = ["# Conversations by run (generated)", "",
+           f"Written by `python tools/report.py` from `conversations/*.jsonl` and the discover stages in "
+           f"`ledger/stages.jsonl`. A line with its own `run_id` is counted under it; an older line without one is "
+           f"counted under the discovery stage whose window (end time minus its seconds, plus 5 s either side) holds "
+           f"its time. The mold written from each run's answers is `molds/<product>.mold.json`.", "",
+           "| conversation file | run | product | answers | first answer (UTC) | last answer (UTC) | mold |", "|---|---|---|---|---|---|---|"]
+    for path in sorted(glob.glob(os.path.join(ROOT, "conversations", "*.jsonl"))):
+        oid = os.path.basename(path)[:-6]
+        per = collections.OrderedDict()
+        for c in jl(path):
+            rid = c.get("run_id")
+            if not rid:
+                for s in disc:
+                    if s.get("order_id") == oid and s["at"] - float(s.get("seconds") or 0) - 5 <= (c.get("at") or 0) <= s["at"] + 5:
+                        rid = s["run_id"]; break
+            per.setdefault(rid or "unmatched", []).append(c.get("at") or 0)
+        for rid, ts in per.items():
+            prod = next((s.get("product") for s in stages if s.get("run_id") == rid and s.get("product")), None)
+            mold = f"`molds/{prod}.mold.json`" if prod and os.path.exists(os.path.join(ROOT, "molds", f"{prod}.mold.json")) else "-"
+            idx.append(f"| `{oid}.jsonl` | `{rid}` | {prod or '-'} | {len(ts)} | {utc(min(ts))} | {utc(max(ts))} | {mold} |")
+    open(os.path.join(ROOT, "conversations", "INDEX.md"), "w").write("\n".join(idx) + "\n")
     print(f"{len(runs)} runs, {sum(len(v) for v in deliveries.values())} deliveries, {len(calls)} model calls, {len(releases)} releases")
 
 

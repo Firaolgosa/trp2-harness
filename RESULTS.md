@@ -44,6 +44,11 @@ Per run, from `ledger/stages.jsonl` (full tables in `results/figures.md`):
 - **Template path (Halden):** no model at build time, so build stages cost 0 USD. Discovery is the long stage: 953 s in run `01a27ee7…`, because Sim Hours' people answer slowly (about one answer every 20 s). Implement, evaluate and deploy each take under 10 s.
 - **Generic path, measured in the sim** (`results/sim/generic-*.stages.jsonl`): discovery about 9 s with about 3.6k tokens in and 0.9k out; mold writing 2 to 5 s with about 3.8k in and 0.5k out; change order 2.5 s with about 0.7k in and 0.7k out.
 - **Generic decisions:** 2 votes used 30 to 31 decision calls for 11 tickets, a change and a no-replacement re-decision. That is 31k to 37k tokens in. 1 vote used 18 calls and 23k tokens in (`results/sim/generic-*.calls.jsonl`, purpose `decide`).
+- **Generic path, measured in the real Larkspur runs** (`ledger/stages.jsonl`, `ledger/model_calls.jsonl`; tables in `results/figures.md`):
+  - **Build stages:** 0.008 to 0.012 USD per run on OpenRouter. Discovery took 71 to 319 s for 55 answers (about 3.6k to 4.1k tokens in), the mold 3 to 42 s (about 3.4k to 4.2k in). Implement, evaluate (the gate) and deploy each took under 1 s to 40 s.
+  - **Change order** (runs `01a28f51…` and `01a29104…`): mold rewrite 14 to 18 s at about 0.003 USD, gate under 1 s, blue-green switch 1.7 to 12.5 s.
+  - **Whole runs, every model call** (deciding tickets included): 0.22 to 0.35 USD per run once on OpenRouter (`01a28ef1…` 0.24, `01a28f51…` 0.35, `01a28fab…` 0.35, `01a29104…` 0.22). That is 251 to 574 calls per run, median latency 1.4 to 1.7 s, except 4.5 s in `01a28fab…`, where the network was failing.
+  - **Free tier:** `01a28eb9…` cost 0 USD, but 70 of 236 calls were refused (429/503).
 - **Cost:** on the Gemini free tier, 0 USD. At the list price of a flash-lite class model (0.10 / 0.40 USD per million tokens) that is under 0.01 USD for the whole sim run. The sandbox meters real prices against `SIMHOURS_BUDGET_USD`.
 
 ## Change and delivery
