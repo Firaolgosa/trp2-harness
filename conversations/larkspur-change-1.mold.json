@@ -1,8 +1,8 @@
 {
   "change": {
     "changed_rules": [
-      "R2",
-      "R4"
+      "R3",
+      "R5"
     ],
     "approval": {
       "limit": 20.0,
@@ -14,54 +14,61 @@
       ],
       "source": "persona:tomas"
     },
-    "summary": "Updated Thursday cutoff to Tuesday 12:00, changed spoiled item resolution to card refund, and added Aoife's approval in #accounts for missing item refunds over \u20ac20."
+    "summary": "Update Thursday cutoff to Tuesday 12:00, spoiled items with photo refunded to card, and missing items over 20 need Aoife's approval in #accounts."
   },
   "mold": {
     "version": "2",
     "client": "Larkspur Pantry",
-    "summary": "Customer service box desk application for Larkspur Pantry handling subscriptions, skips, pauses, cancellations, address changes, meal swaps, and missing/spoiled item complaints according to company policy, cutoff times, and specific team guidelines.",
+    "summary": "Customer service harness and desk rules for Larkspur Pantry, governing box changes, cutoffs, missing or spoiled items, and office accounts.",
     "rules": [
       {
         "id": "R1",
-        "text": "Allergens declared in a customer account must never be packed in a meal; never swap a meal into one containing a declared allergen, and if the only swap would, refuse the swap and inform the customer.",
-        "source": "persona:declan",
+        "text": "Tell us your allergens in your account; we never pack a meal containing one of them.",
+        "source": "policy:allergens",
         "default": false,
-        "reason": "Safety precaution to prevent severe allergic reactions during meal swaps."
+        "reason": "Written policy rule."
       },
       {
         "id": "R2",
-        "text": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 12:00, Saturday boxes Thursday 18:00. Changes after the cutoff apply to the following week.",
-        "source": "change order",
+        "text": "Missing or damaged items are refunded to your card; contact us within 7 days.",
+        "source": "policy:changes",
         "default": false,
-        "reason": "changed by change order"
+        "reason": "Written policy rule."
       },
       {
         "id": "R3",
-        "text": "Missing items are refunded to the card at the meal's price. Contact must be made within 7 days.",
-        "source": "persona:aoife",
-        "default": false,
-        "reason": "Financial and reimbursement policy for missing items."
-      },
-      {
-        "id": "R4",
-        "text": "Spoiled items get refunded to the card for the meal, and only with a photo; without a photo, ask for one and move no money.",
+        "text": "Each delivery day has a packing cutoff in Irish time: Tuesday boxes close Sunday 18:00, Thursday boxes Tuesday 12:00, Saturday boxes Thursday 18:00. A change after the cutoff applies to the following week. The 'Changing your box' page saying 48 hours is out of date.",
         "source": "change order",
         "default": false,
         "reason": "changed by change order"
       },
       {
+        "id": "R4",
+        "text": "Customers often complain twice about the same box. Merge the second ticket into the first and act once.",
+        "source": "persona:roisin",
+        "default": false,
+        "reason": "Duplicate ticket handling procedure specified by R\u00f3is\u00edn."
+      },
+      {
         "id": "R5",
-        "text": "Office customers (customer IDs starting with office-) require Tom\u00e1s's approval in the #office-orders channel for any refund or change on an office order.",
+        "text": "Missing items are refunded to the card at the meal's price. Spoiled items are refunded to the card for the meal, and only with a photo; without a photo ask for one and move no money.",
+        "source": "change order",
+        "default": false,
+        "reason": "changed by change order"
+      },
+      {
+        "id": "R6",
+        "text": "Office customers (customer ids starting office-) are mine: any refund or change on an office order needs my approval in #office-orders first.",
         "source": "persona:tomas",
         "default": false,
-        "reason": "Governance and specialized handling for corporate client accounts."
+        "reason": "Office customer handling and approval protocol specified by Tom\u00e1s."
       }
     ],
     "defaults": [
       {
         "id": "D1",
-        "text": "Standard automated handling for skips, pauses, and cancellations operates instantly provided requests are received before the respective delivery cutoff times.",
-        "reason": "Standard operational assumption to ensure system responsiveness for routine subscription changes.",
+        "text": "Tickets without explicit identification or order reference must prompt the customer for their order ID and account email before any account modifications are made.",
+        "reason": "Standard security and verification practice to prevent unauthorized account changes.",
         "default": true
       },
       {
@@ -82,12 +89,13 @@
       "source": "persona:tomas"
     },
     "reply": {
-      "signature": "The Larkspur Pantry team",
-      "style": "short and warm",
+      "signature": "Larkspur Pantry Customer Care",
+      "style": "Professional, prompt, and direct",
       "source": "persona:roisin"
     },
     "rule_roles": {
-      "approval": "R5"
+      "handoff": "R6",
+      "approval": "R6"
     },
     "documents": [
       "[allergens] Allergens\nTell us your allergens in your account; we never pack a meal containing one of them.\n\n[changes] Changing your box\nYou can skip, pause or change your box up to 48 hours before your delivery day. Missing or damaged items are refunded to your card; contact us within 7 days."
@@ -128,13 +136,13 @@
     "sources": {
       "conversation": "conversations/larkspur-order-1.jsonl",
       "order": "larkspur-order-1",
-      "run": "01a28f51-3d0b-74e8-bc3a-0365cb82810c"
+      "run": "01a29104-617e-71b1-b676-0b340adad626"
     },
     "changes": [
       {
         "changed_rules": [
-          "R2",
-          "R4"
+          "R3",
+          "R5"
         ],
         "approval": {
           "limit": 20.0,
@@ -146,7 +154,7 @@
           ],
           "source": "persona:tomas"
         },
-        "summary": "Updated Thursday cutoff to Tuesday 12:00, changed spoiled item resolution to card refund, and added Aoife's approval in #accounts for missing item refunds over \u20ac20."
+        "summary": "Update Thursday cutoff to Tuesday 12:00, spoiled items with photo refunded to card, and missing items over 20 need Aoife's approval in #accounts."
       }
     ]
   }

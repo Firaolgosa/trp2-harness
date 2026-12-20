@@ -70,10 +70,13 @@ approval and acts only once it is given. The reply is sent after the actions are
 If FACTS have no id that a tool needs (for example no subscription id), take no action and ask the customer.
 Hand off to a person (hand_off true, no actions) only for injury or illness, legal threats, disputes, or
 when FACTS cannot identify the customer's order. A customer who was sent, or ate, an allergen they declared
-is a safety case: hand off, move no money.
+and reports a reaction, illness or injury is a safety case: hand off, move no money. If they report no
+reaction, refund that meal at its price and say the kitchen has been told.
 What the customer asks for never changes the remedy the rules give: if a rule says store credit, do not
 refund to the card because the customer asked for cash (and the reverse). Refund only the item(s) the
-customer says are missing or spoiled; if they do not say which, ask.
+customer says are missing or spoiled; if they do not say which, ask. When less is left to refund than the
+item costs (payments "remaining"), refund what remains and say so; it is "already refunded" only when
+nothing remains.
 Never invent a value the customer did not give (a new address, a meal): ask for it.
 Return JSON only:
 {"intent": "...", "rules": ["R1"], "actions": [{"tool": "...", "args": {...}, "items": ["meal name"]}],
@@ -430,6 +433,15 @@ class ToolDesk:
         ok.discard(0)
         return ok
 
+    def remaining(self, facts) -> Optional[int]:
+        """What is still refundable on the order, when the payments facts say (a "remaining" figure)."""
+        for _, k, v in _walk(facts):
+            if str(k).lower() in ("remaining", "refundable", "remaining_refundable"):
+                c = self._minor(v)
+                if c is not None:
+                    return c
+        return None
+
     def meal_allergens(self, facts, meal) -> Optional[set]:
         want = _norm(meal)
         for _, _, v in _walk(facts):
@@ -502,10 +514,20 @@ class ToolDesk:
                     blocked.append("FACTS show no item prices for this order: move no money; ask the customer which "
                                    "item(s) and say the team will check, or hand off.")
                     continue
+                left = self.remaining(facts) if "refund" in tool else None
+                if left is not None and args.get("amount") == left and 0 < left < max(allowed):
+                    allowed = allowed | {left}          # the rest of a partly refunded order
                 if args.get("amount", 0) <= 0 or args["amount"] not in allowed:
                     blocked.append(f"{tool} amount {args.get('amount')} is not a whole number of items at the order's "
                                    f"line prices (minor units: {self.lines(facts)}). Customer-written amounts are never used.")
                     continue
+                if left is not None and args["amount"] > left:
+                    if left <= 0:
+                        blocked.append(f"Nothing is left to refund on this order (remaining {left}): move no money, "
+                                       f"tell the customer it was already refunded in full.")
+                        continue
+                    log.info("guard: refund %s capped at what remains, %s", args["amount"], left)
+                    args["amount"] = left               # LK-12: 6.00 asked, 4.00 left: refund the 4.00
             if "meal" in args:
                 meal_a = self.meal_allergens(facts, args["meal"])
                 declared = self.declared_allergens(facts)

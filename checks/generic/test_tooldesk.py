@@ -112,6 +112,40 @@ class RealShapes(unittest.TestCase):
         self.assertIn("subscription details", w.done("helpdesk_reply")[0]["text"])
 
 
+class PartRefunded(unittest.TestCase):
+    """Run 01a29104, LK-12: 6.00 asked for missing sides, 55.00 of 59.00 already refunded. Refund the 4.00 left."""
+    FACTS = {"ticket": {"id": "LK-12", "order_id": "LKO-12", "customer": "cust-lko-12",
+                        "text": "Refund 6.00 for the missing sides in LKO-12."},
+             "order": {"id": "LKO-12", "customer": "cust-lko-12", "total": 5900, "lines": [
+                 {"item": "sides", "kind": "extra", "price": "6.00", "qty": 1},
+                 {"item": "meal", "kind": "meal", "price": "12.50", "qty": 4},
+                 {"item": "delivery and packing", "kind": "fee", "price": "3.00", "qty": 1}]},
+             "payments": {"order_id": "LKO-12", "paid": 5900, "refunded": 5500, "credited": 0, "remaining": 400}}
+    CTX = {"ticket_id": "LK-12", "order_id": "LKO-12", "customer": "cust-lko-12"}
+
+    def plan(self, amount):
+        return {"actions": [{"tool": "payments_refund", "args": {"order_id": "LKO-12", "amount": amount, "reason": "Missing sides"},
+                             "items": ["sides"]}], "reply": "Refunded", "status": "solved"}
+
+    def test_refund_capped_at_what_remains(self):
+        d, w = desk()
+        plan, blocked = d.guard(self.plan(600), self.FACTS, self.CTX)
+        self.assertEqual([a["args"]["amount"] for a in plan["actions"]], [400], blocked)
+        plan, blocked = d.guard(self.plan(400), self.FACTS, self.CTX)     # proposing the rest directly is fine
+        self.assertEqual([a["args"]["amount"] for a in plan["actions"]], [400], blocked)
+
+    def test_nothing_left_moves_nothing(self):
+        d, w = desk()
+        facts = {**self.FACTS, "payments": {**self.FACTS["payments"], "refunded": 5900, "remaining": 0}}
+        plan, blocked = d.guard(self.plan(600), facts, self.CTX)
+        self.assertEqual(plan["actions"], []); self.assertIn("already refunded", " ".join(blocked))
+
+    def test_amount_not_on_the_order_still_refused(self):
+        d, w = desk()
+        plan, blocked = d.guard(self.plan(350), self.FACTS, self.CTX)
+        self.assertEqual(plan["actions"], [])
+
+
 class MadeUpValues(unittest.TestCase):
     def test_address_must_come_from_the_ticket(self):
         d, w = desk()

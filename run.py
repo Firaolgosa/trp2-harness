@@ -19,6 +19,16 @@ def load_env(path=".env"):
                 os.environ.setdefault(k.strip(), v.strip().strip('"'))
 
 
+def stay_awake():
+    """A sleeping Mac answers nothing: run 01a29104 lost most of its late answers to idle sleep on battery.
+    caffeinate holds the Mac awake for as long as this process lives (-i idle, -m disk, -s on power)."""
+    if sys.platform == "darwin" and os.environ.get("STAY_AWAKE", "1") != "0":
+        import shutil, subprocess
+        if shutil.which("caffeinate"):
+            subprocess.Popen(["caffeinate", "-ims", "-w", str(os.getpid())])
+            logging.getLogger("startup").info("keeping the Mac awake while the harness runs (caffeinate)")
+
+
 async def main(mode):
     from harness.core import Factory
     data = os.path.abspath(os.environ.get("HARNESS_DATA") or os.environ.get("SIMHOURS_WORKDIR") or ROOT)
@@ -44,4 +54,5 @@ if __name__ == "__main__":
     load_env()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s",
                         handlers=[logging.StreamHandler(), logging.FileHandler("harness.log")])
+    stay_awake()
     asyncio.run(main(sys.argv[1] if len(sys.argv) > 1 else "relay"))

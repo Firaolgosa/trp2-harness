@@ -1,6 +1,6 @@
 # Releases
 
-Every release the harness reported, from `ledger/releases.jsonl`. `in repo` is checked with `git cat-file` against the product repository the harness built (`<workspace>/products/<product>`), at 2026-12-20T01:04Z. Where the product repository is published, its link is in README.md.
+Every release the harness reported, from `ledger/releases.jsonl`. `in repo` is checked with `git cat-file` against the product repository the harness built (`<workspace>/products/<product>`), at 2026-12-20T02:40Z. Where the product repository is published, its link is in README.md.
 
 | run | product | version | kind | commit | in repo | released (UTC) |
 |---|---|---|---|---|---|---|
@@ -21,3 +21,5 @@ Every release the harness reported, from `ledger/releases.jsonl`. `in repo` is c
 | `01a28f51-3d0b-74e8-bc3a-0365cb82810c` | larkspur-pantry-82810c | 1.1.0 | change | `617f8848582994823f3e6a04eb8c704100b258e2` | yes | 2026-12-19 17:40 |
 | `01a28fab-7094-7553-b2c3-b29220e5b827` | larkspur-pantry-e5b827 | 1.0.0 | new_product | `759e83436c31eb3bf8dc504cd6948769e9ce2f7d` | yes | 2026-12-19 19:03 |
 | `01a290bd-5da1-7074-b909-91162fd7440c` | larkspur-pantry-d7440c | 1.0.0 | new_product | `c96c0ac3771935a266b4225b2f7104a44c4a5298` | yes | 2026-12-19 23:59 |
+| `01a29104-617e-71b1-b676-0b340adad626` | larkspur-pantry-dad626 | 1.0.0 | new_product | `299b22736da99454dcf85df5959a57f61e0361ef` | yes | 2026-12-20 01:20 |
+| `01a29104-617e-71b1-b676-0b340adad626` | larkspur-pantry-dad626 | 1.1.0 | change | `cfda51e3b51554223fd2edca20ba00041f6dac95` | yes | 2026-12-20 01:37 |

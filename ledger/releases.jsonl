@@ -15,3 +15,5 @@
 {"product": "larkspur-pantry-82810c", "version": "1.1.0", "commit": "617f8848582994823f3e6a04eb8c704100b258e2", "run_id": "01a28f51-3d0b-74e8-bc3a-0365cb82810c", "kind": "change", "at": 1797702006.594378}
 {"product": "larkspur-pantry-e5b827", "version": "1.0.0", "commit": "759e83436c31eb3bf8dc504cd6948769e9ce2f7d", "run_id": "01a28fab-7094-7553-b2c3-b29220e5b827", "kind": "new_product", "at": 1797707034.842366}
 {"product": "larkspur-pantry-d7440c", "version": "1.0.0", "commit": "c96c0ac3771935a266b4225b2f7104a44c4a5298", "run_id": "01a290bd-5da1-7074-b909-91162fd7440c", "kind": "new_product", "at": 1797724747.48091}
+{"product": "larkspur-pantry-dad626", "version": "1.0.0", "commit": "299b22736da99454dcf85df5959a57f61e0361ef", "run_id": "01a29104-617e-71b1-b676-0b340adad626", "kind": "new_product", "at": 1797729650.532141}
+{"product": "larkspur-pantry-dad626", "version": "1.1.0", "commit": "cfda51e3b51554223fd2edca20ba00041f6dac95", "run_id": "01a29104-617e-71b1-b676-0b340adad626", "kind": "change", "at": 1797730674.851609}
